@@ -53,6 +53,8 @@ pub enum DetailButton {
     Resume(String),
     Start,
     Watched,
+    /// Plays the title's trailer from YouTube.
+    Trailer,
     List,
 }
 
@@ -76,16 +78,27 @@ impl App {
 
     pub fn od_buttons(&self) -> Vec<DetailButton> {
         let Some(detail) = &self.detail else { return Vec::new() };
-        if let Some(i) = self.od_partial() {
+        let mut buttons = if let Some(i) = self.od_partial() {
             let episode = self.store.continue_watching[i].label.split("  •  ").next().unwrap_or("").to_string();
             let resume = if episode.is_empty() { "Resume".to_string() } else { format!("Resume {episode}") };
-            return vec![DetailButton::Resume(resume), DetailButton::Start, DetailButton::Watched, DetailButton::List];
-        }
-        let play = match (detail.item.kind == VodKind::Show, self.od_episodes().first()) {
-            (true, Some(first)) => format!("Play S{} E{}", detail.season, first.number()),
-            _ => "Play".to_string(),
+            vec![DetailButton::Resume(resume), DetailButton::Start, DetailButton::Watched]
+        } else {
+            let play = match (detail.item.kind == VodKind::Show, self.od_episodes().first()) {
+                (true, Some(first)) => format!("Play S{} E{}", detail.season, first.number()),
+                _ => "Play".to_string(),
+            };
+            vec![DetailButton::Play(play)]
         };
-        vec![DetailButton::Play(play), DetailButton::List]
+        if self.od_trailer().is_some() {
+            buttons.push(DetailButton::Trailer);
+        }
+        buttons.push(DetailButton::List);
+        buttons
+    }
+
+    /// The open title's trailer on YouTube, from its details (Cinemeta lists them).
+    fn od_trailer(&self) -> Option<String> {
+        self.detail.as_ref()?.meta.as_ref()?.trailer()
     }
 
     pub fn od_press(&mut self, index: usize) {
@@ -108,6 +121,14 @@ impl App {
                 if let Some(watch) = partial.and_then(|i| self.store.continue_watching.get(i).cloned()) {
                     self.od_apply(OdMenuAction::Watched { item: watch.item, video: watch.video, on: true });
                     self.od_cursor = 0;
+                }
+            }
+            Some(DetailButton::Trailer) => {
+                if let Some(id) = self.od_trailer() {
+                    let title = self.detail.as_ref().map(|d| d.meta.as_ref().map(|m| m.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| d.item.title.clone())).unwrap_or_default();
+                    if !tv::play_trailer(&id, &title) {
+                        self.toast("Trailers play on the TV");
+                    }
                 }
             }
             Some(DetailButton::List) => self.od_toggle_list(),
@@ -140,6 +161,7 @@ impl App {
                 let (text, icon) = match button {
                     DetailButton::Play(t) | DetailButton::Resume(t) => (t.clone(), true),
                     DetailButton::Start => ("Play from start".to_string(), false),
+                    DetailButton::Trailer => ("Trailer".to_string(), false),
                     _ => ("Mark as watched".to_string(), false),
                 };
                 let galley = painter.layout_no_wrap(text, FontId::proportional(19.0), ink);

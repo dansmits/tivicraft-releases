@@ -182,9 +182,46 @@ pub struct Meta {
     pub runtime: String,
     /// The title's TMDB id, which Cinemeta gives as `moviedb_id`.
     pub moviedb_id: Value,
+    /// Trailers on YouTube: Cinemeta lists them both ways.
+    #[serde(deserialize_with = "lenient")]
+    pub trailers: Vec<Trailer>,
+    #[serde(rename = "trailerStreams")]
+    #[serde(deserialize_with = "lenient")]
+    pub trailer_streams: Vec<TrailerStream>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Trailer {
+    /// The YouTube video id.
+    #[serde(deserialize_with = "lenient")]
+    pub source: String,
+    #[serde(rename = "type")]
+    #[serde(deserialize_with = "lenient")]
+    pub kind: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct TrailerStream {
+    #[serde(rename = "ytId")]
+    #[serde(deserialize_with = "lenient")]
+    pub yt_id: String,
+}
+
+/// A YouTube video id as YouTube makes them: 11 letters, digits, '-' or '_'.
+pub fn is_youtube_id(id: &str) -> bool {
+    id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 impl Meta {
+    /// The first trailer on YouTube, preferring one marked "Trailer" over teasers and clips.
+    pub fn trailer(&self) -> Option<String> {
+        let marked = self.trailers.iter().filter(|t| t.kind.is_empty() || t.kind.eq_ignore_ascii_case("trailer")).map(|t| &t.source);
+        let others = self.trailer_streams.iter().map(|t| &t.yt_id).chain(self.trailers.iter().map(|t| &t.source));
+        marked.chain(others).find(|id| is_youtube_id(id)).cloned()
+    }
+
     pub fn tmdb(&self) -> Option<u64> {
         match &self.moviedb_id {
             Value::Number(n) => n.as_u64(),
@@ -413,6 +450,18 @@ pub fn fetch_streams(base: &str, kind: &str, id: &str) -> Result<Vec<Stream>, St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_trailer_is_a_youtube_id_marked_trailer_first() {
+        let meta: Meta = serde_json::from_str(r#"{"id":"tt1","type":"movie","name":"A",
+            "trailers":[{"source":"bad id!","type":"Trailer"},{"source":"clipclip_01","type":"Clip"},{"source":"cdx31ak4KbQ","type":"Trailer"}],
+            "trailerStreams":[{"title":"A","ytId":"JE9z-gy4De4"}]}"#).unwrap();
+        assert_eq!(meta.trailer().as_deref(), Some("cdx31ak4KbQ"));
+        let only_streams: Meta = serde_json::from_str(r#"{"id":"tt2","trailerStreams":[{"ytId":"nWHUjuJ8zxE"}]}"#).unwrap();
+        assert_eq!(only_streams.trailer().as_deref(), Some("nWHUjuJ8zxE"));
+        let odd: Meta = serde_json::from_str(r#"{"id":"tt3","trailers":"none","trailerStreams":[{"ytId":"<script>x</s"}]}"#).unwrap();
+        assert_eq!(odd.trailer(), None);
+    }
 
     const MANIFEST: &str = r#"{"id":"org.example.addon","version":"1.0.0","name":"Example",
       "resources":["catalog",{"name":"stream","types":["movie"],"idPrefixes":["tt"]}],

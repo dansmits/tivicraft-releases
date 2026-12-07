@@ -384,7 +384,7 @@ async function takeRelease(btn,confirm=false){
 // ---------- Settings, laid out as the TV's Settings menu ----------
 
 // The TV's Settings pages, in its order (src/ui_settings.rs). Older TVs send their rows sorted by name, so this keeps the top level right for them too.
-const PAGE_ORDER=["General","Playlists","EPG","Appearance","Playback","Parental controls","Other","Movies and shows","Watch sync","Sports"];
+const PAGE_ORDER=["General","Playlists","EPG","Appearance","Playback","Parental controls","Other","VOD","Watch sync","Sports"];
 
 function section(d,key,title,content,{top=false,note=null}={}){
   const opened=openSecs.get(d.id);
@@ -399,10 +399,11 @@ function settingsTree(d){
   const rows=d.schema?.rows||[];
   // Build the page tree in the order the rows first name each page.
   const root={kids:new Map(),rows:[]};
-  for(const r of rows){let n=root;for(const part of r.page.split(" > ")){if(!n.kids.has(part))n.kids.set(part,{kids:new Map(),rows:[]});n=n.kids.get(part)}n.rows.push(r)}
+  // Apps before 2026-12-06 call the VOD page "Movies and shows".
+  for(const r of rows){let n=root;for(const part of r.page.replace(/^Movies and shows(?= > |$)/,"VOD").split(" > ")){if(!n.kids.has(part))n.kids.set(part,{kids:new Map(),rows:[]});n=n.kids.get(part)}n.rows.push(r)}
   const tops=[...new Set([...PAGE_ORDER,...root.kids.keys()])];
-  const extra={"Playlists":()=>playlists(d),"EPG":()=>guideSources(d),"Movies and shows":()=>addons(d)};
-  const extraTitle={"EPG":"EPG sources","Movies and shows":"Add-ons"};
+  const extra={"Playlists":()=>playlists(d),"EPG":()=>guideSources(d),"VOD":()=>addons(d)};
+  const extraTitle={"EPG":"EPG sources","VOD":"Add-ons"};
   const draw=(node,path)=>{
     const parts=[];
     if(node.rows.length)parts.push(el("div",{},node.rows.map(r=>el("div",{class:"row"},el("div",{class:"l"},r.label),control(d,r)))));

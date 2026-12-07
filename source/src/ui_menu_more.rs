@@ -1,4 +1,4 @@
-//! More Settings pages: Movies and shows, Sports and Remote administration,
+//! More Settings pages: VOD, Sports and Remote administration,
 //! built from the same rows as the rest. Also the panel with the QR code for typing on a phone.
 
 use crate::app::*;
@@ -84,7 +84,7 @@ impl App {
             rows.push(test);
         }
         rows.push(note_row("Optional. Use your own account to play add-on sources that can't play directly. The key stays on this device."));
-        ("Movies and shows".into(), rows)
+        ("VOD".into(), rows)
     }
 
     fn addon_page(&self, url: &str) -> (String, Vec<Row>) {

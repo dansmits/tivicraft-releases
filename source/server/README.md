@@ -18,7 +18,7 @@ the TV: Settings > Remote administration, enter the server address and the code.
   removing a household leaves its TVs ungrouped.
 - **Names.** Each TV can be given a name on this page. The TV's own name stays as it is and shows underneath.
 - **Settings.** Each TV opens to its settings, folded the way the TV's Settings menu is: General, Playlists, EPG
-  (with its guide sources), Appearance and its sub-pages, Playback, Parental controls, Other, Movies and shows
+  (with its guide sources), Appearance and its sub-pages, Playback, Parental controls, Other, VOD
   (with its add-ons), Watch sync (the scrob server's address, its API key as "set", and the recommendations
   switch), Sports.
 - **Address.** The address each TV connects from. A TV on the server's own network shows the address its last

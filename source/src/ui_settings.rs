@@ -10,7 +10,7 @@ use crate::ui_menu::MenuPage;
 impl App {
     /// Settings slide in from the right over the dimmed guide: first the list, then the chosen page.
     pub fn settings_overlay(&mut self, ctx: &egui::Context, t: &Theme) {
-        // The usual pages come first; Movies and shows, Watch sync, Sports and Remote administration
+        // The usual pages come first; VOD, Watch sync, Sports and Remote administration
         // follow, and About is last.
         let pages: [(&str, MenuPage, SettingsTab); 12] = [
             ("General", MenuPage::General, SettingsTab::Backup),
@@ -20,7 +20,7 @@ impl App {
             ("Playback", MenuPage::Playback, SettingsTab::Player),
             ("Parental controls", MenuPage::Parental, SettingsTab::Parental),
             ("Other", MenuPage::Other, SettingsTab::Other),
-            ("Movies and shows", MenuPage::Movies, SettingsTab::Vod),
+            ("VOD", MenuPage::Movies, SettingsTab::Vod),
             ("Watch sync", MenuPage::WatchSync, SettingsTab::WatchSync),
             ("Sports", MenuPage::Sports, SettingsTab::Sports),
             ("Remote administration", MenuPage::Remote, SettingsTab::Remote),

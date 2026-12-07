@@ -470,6 +470,17 @@ mod imp {
         line.map(|l| parse_status(&l)).unwrap_or_default()
     }
 
+    /// Plays a YouTube trailer full screen over the interface, with YouTube's embedded player.
+    pub fn play_trailer(youtube_id: &str, title: &str) -> bool {
+        with_activity(|env, activity| {
+            let id = env.new_string(youtube_id)?;
+            let title = env.new_string(title)?;
+            env.call_method(activity, "playTrailer", "(Ljava/lang/String;Ljava/lang/String;)V", &[JValue::Object(&id), JValue::Object(&title)])?;
+            Ok(())
+        })
+        .is_some()
+    }
+
     pub fn open_url(url: &str) -> bool {
         with_activity(|env, activity| {
             let url = env.new_string(url)?;
@@ -605,6 +616,9 @@ mod imp {
         VideoStatus::default()
     }
     pub fn open_url(_url: &str) -> bool {
+        false
+    }
+    pub fn play_trailer(_youtube_id: &str, _title: &str) -> bool {
         false
     }
     pub fn device_name() -> String {

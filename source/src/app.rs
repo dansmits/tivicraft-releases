@@ -1814,6 +1814,17 @@ impl App {
                     }
                 }
             }
+            // Many add-ons describe a title without its trailers; Cinemeta lists them (only the id is sent).
+            if let Ok(meta) = best.as_mut() {
+                if meta.trailer().is_none() {
+                    if let Some(public) = stremio::public_meta_bases(&id).iter().find(|b| b.contains("cinemeta")) {
+                        if let Ok(other) = stremio::fetch_meta(public, &kind, &id) {
+                            meta.trailers = other.trailers;
+                            meta.trailer_streams = other.trailer_streams;
+                        }
+                    }
+                }
+            }
             JobResult::Meta { token, result: best }
         });
     }

@@ -70,6 +70,7 @@ public class MainActivity extends GameActivity {
     };
 
     private FrameLayout root;
+    private TrailerView trailer;
 
     private final ArrayList<int[]> keys = new ArrayList<>();
     private String[] typed;
@@ -96,6 +97,7 @@ public class MainActivity extends GameActivity {
     protected void onCreateSurfaceView() {
         super.onCreateSurfaceView();
         root = (FrameLayout) mSurfaceView.getParent();
+        trailer = new TrailerView(this, root);
         // The interface goes above the video, and is see-through wherever it draws nothing.
         mSurfaceView.setZOrderMediaOverlay(true);
         mSurfaceView.getHolder().setFormat(PixelFormat.TRANSLUCENT);
@@ -139,6 +141,9 @@ public class MainActivity extends GameActivity {
     @Override
     protected void onStop() {
         nativeStopped();
+        if (trailer != null) {
+            trailer.close();
+        }
         for (VideoSlot slot : slots) {
             if (slot != null) {
                 slot.suspend();
@@ -204,6 +209,10 @@ public class MainActivity extends GameActivity {
                 || code == KeyEvent.KEYCODE_POWER
                 || code == KeyEvent.KEYCODE_HOME) {
             return super.dispatchKeyEvent(event);
+        }
+        // A trailer playing over the interface takes every other key until it closes.
+        if (trailer != null && trailer.showing()) {
+            return trailer.onKey(event);
         }
         boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
         if (code == KeyEvent.KEYCODE_BACK) {
@@ -759,6 +768,15 @@ public class MainActivity extends GameActivity {
         } catch (ActivityNotFoundException | SecurityException e) {
             return false;
         }
+    }
+
+    /** Plays a YouTube trailer full screen over the interface (see TrailerView). */
+    public void playTrailer(String id, String title) {
+        ui.post(() -> {
+            if (trailer != null && !isFinishing()) {
+                trailer.show(id, title);
+            }
+        });
     }
 
     public boolean openUrl(String address) {

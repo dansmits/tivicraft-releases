@@ -785,7 +785,7 @@ impl App {
                     if let Some(stream) = sources.get(self.od_src_cursor).cloned() {
                         let blocked = stream.kind() == StreamKind::NeedsDebrid && self.store.settings.debrid_service == DebridService::None;
                         if blocked {
-                            self.toast("This source needs a debrid service, under Settings > Movies and shows");
+                            self.toast("This source needs a debrid service, under Settings > VOD");
                         } else {
                             let title = self.detail.as_ref().map(|d| d.item.title.clone()).unwrap_or_default();
                             self.od_mark_stream(&stream);
@@ -832,7 +832,7 @@ impl App {
         self.od_row = self.od_row.min(rows.len().saturating_sub(1));
         let x = rect.left() + PAD;
         if rows.is_empty() {
-            let text = "No movies or shows yet. Add a playlist that includes them, or a Stremio add-on in Settings > Movies and shows.";
+            let text = "No movies or shows yet. Add a playlist that includes them, or a Stremio add-on in Settings > VOD.";
             painter.text(rect.center(), Align2::CENTER_CENTER, text, FontId::proportional(19.0), theme::TEXT_DIM);
             return;
         }
