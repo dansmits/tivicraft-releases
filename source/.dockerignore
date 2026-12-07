@@ -1,0 +1,7 @@
+target
+android
+shots
+.git
+packaging
+dist
+*.apk

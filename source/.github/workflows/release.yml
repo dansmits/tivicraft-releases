@@ -1,0 +1,73 @@
+name: Desktop release
+
+# Push a tag like desktop-v0.1.0 to build and publish. Run manually to build
+# downloadable artifacts without publishing.
+on:
+  push:
+    tags: ["desktop-v*"]
+  workflow_dispatch:
+
+jobs:
+  linux:
+    name: Linux (.deb + tar.gz)
+    runs-on: ubuntu-latest
+    container: debian:12   # older glibc, so the binary runs on more distros
+    steps:
+      - name: Install build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config \
+            libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev libgl1-mesa-dev
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: |
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Build
+        run: |
+          . "$HOME/.cargo/env"
+          cargo build --release --bin channelboard
+          cargo install cargo-deb --locked
+          cargo deb --no-build
+          mkdir -p dist
+          cp target/debian/*.deb dist/
+          tar -C target/release -czf dist/channelboard-linux-x86_64.tar.gz channelboard
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*
+
+  windows:
+    name: Windows (.exe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: cargo build --release --bin channelboard
+      - name: Collect
+        shell: bash
+        run: |
+          mkdir dist
+          cp target/release/channelboard.exe dist/channelboard-windows-x86_64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+
+  publish:
+    name: Publish release
+    needs: [linux, windows]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: channelboard desktop ${{ github.ref_name }}
+          files: dist/*
+          generate_release_notes: true

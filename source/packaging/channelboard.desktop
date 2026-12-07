@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=channelboard
+Comment=A TV guide and player for your own playlists
+Exec=channelboard
+Terminal=false
+Categories=AudioVideo;Video;Player;TV;

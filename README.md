@@ -164,7 +164,8 @@ services:
 ## Licence
 
 Tivicraft is free software under the [GNU General Public License v3.0](https://www.gnu.org/licenses/gpl-3.0.html).
-The source code is available on request.
+The source code is in [`source/`](source/): the Android TV app, the management server, and the shared types
+between them. `source/android/build_apk.sh` builds the app.
 
 ## Screenshots
 

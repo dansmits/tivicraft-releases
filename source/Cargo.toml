@@ -1,0 +1,70 @@
+[package]
+name = "channelboard"
+version = "0.1.0"
+edition = "2021"
+description = "A TV guide and player for your own playlists"
+license = "GPL-3.0-only"
+
+[workspace]
+members = [".", "proto", "server"]
+
+[lib]
+name = "channelboard_tv"
+path = "src/lib.rs"
+
+[[bin]]
+name = "channelboard"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.29", default-features = false, features = ["default_fonts", "glow"] }
+egui = "0.29"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+ureq = { version = "2", features = ["json", "tls"] }
+tiny_http = "0.12"
+quick-xml = "0.36"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+rand = "0.8"
+dirs = "5"
+flate2 = "1"
+sha2 = "0.10"
+unicode-segmentation = "1"
+channelboard-proto = { path = "proto" }
+qrcode = { version = "0.14", default-features = false }
+
+[target.'cfg(target_os = "android")'.dependencies]
+eframe = { version = "0.29", default-features = false, features = ["default_fonts", "glow", "android-game-activity"] }
+winit = { version = "0.30", default-features = false, features = ["android-game-activity", "rwh_06"] }
+jni = "0.21"
+ndk-context = "0.1"
+android_logger = "0.14"
+log = "0.4"
+
+[profile.release]
+opt-level = 3
+strip = true
+
+[profile.dev]
+opt-level = 1
+
+# Desktop Linux needs a window backend; default features are off above.
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { version = "0.29", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+
+[package.metadata.deb]
+maintainer = "Tivicraft <https://github.com/dansmits/tivicraft-releases>"
+section = "video"
+priority = "optional"
+depends = "$auto, libgl1, libxkbcommon0, libxkbcommon-x11-0"
+recommends = "mpv | vlc, xdg-utils"
+extended-description = "A TV guide and player for your own playlists. Plays through an external player (mpv or VLC)."
+assets = [
+    ["target/release/channelboard", "usr/bin/", "755"],
+    ["packaging/channelboard.desktop", "usr/share/applications/", "644"],
+]
+
+# egui_glow 0.29.1 with highp shaders, so text draws cleanly on Mali GPUs (Onn 4K boxes). See vendor/egui_glow.
+[patch.crates-io]
+egui_glow = { path = "vendor/egui_glow" }

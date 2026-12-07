@@ -1,0 +1,27 @@
+[package]
+name = "channelboard-server"
+version = "0.1.0"
+edition = "2021"
+description = "Management server for Tivicraft TVs"
+license = "GPL-3.0-only"
+
+[dependencies]
+channelboard-proto = { path = "../proto" }
+axum = "0.7"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "signal", "fs"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+argon2 = "0.5"
+rust-embed = "8"
+sha2 = "0.10"
+rand = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+mime_guess = "2"
+futures-util = { version = "0.3", default-features = false }
+miniz_oxide = { version = "0.8", features = ["with-alloc"] }
+# Fetches the app's releases from GitHub; its own certificate roots, since the image has none.
+ureq = { version = "2", features = ["tls"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

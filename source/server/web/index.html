@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tivicraft</title>
+<link rel="icon" type="image/png" href="icon.png">
+<style>
+/* The app's default colour theme, "Dark" with the blue accent (src/theme.rs). */
+:root{--bg:#14171c;--panel:#1f232a;--panel2:#2c313a;--line:#383e48;--text:#e8eaec;--dim:#9aa0a6;--accent:#3086e8;--accent-light:#84b9f6;--sel:#e2e5e9;--sel-text:#181818;--bad:#f04848;--good:#58d68d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 Roboto,system-ui,sans-serif}
+header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;padding:10px 24px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none}
+.brand .icon{width:34px;height:34px;border-radius:8px}
+.brand .word{height:22px}
+header nav{display:flex;gap:6px}
+header nav button.on{background:var(--sel);color:var(--sel-text);border-color:var(--sel)}
+header .sp{flex:1}
+main{max-width:1100px;margin:0 auto;padding:20px 16px 80px}
+button,select,input{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px}
+button{cursor:pointer;white-space:nowrap}button:hover:not(:disabled){border-color:var(--dim)}
+button:disabled,select:disabled,input:disabled{opacity:.55;cursor:default}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.danger{color:var(--bad)}button.link{background:none;border:0;color:var(--accent-light);padding:4px 6px}
+input[type=text],input[type=password],input[type=number],input:not([type]){min-width:0;width:260px;max-width:100%}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+h2{font-size:18px;margin:0 0 10px}h3{font-size:15px;margin:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin:14px 0}
+.row{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px;padding:8px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}
+.row .l{flex:1;min-width:200px}.row .l small{display:block;color:var(--dim)}
+.dim{color:var(--dim)}.ok{color:var(--good)}.bad{color:var(--bad)}
+.sw{width:42px;height:24px;border-radius:12px;background:var(--line);position:relative;padding:0;border:0;flex:none}.sw.on{background:var(--accent)}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:9px;background:#fff;transition:left .12s}.sw.on::after{left:21px}
+#login{max-width:360px;margin:12vh auto;text-align:center}#login input{width:100%;margin:6px 0}
+#login .brand{justify-content:center;margin-bottom:14px}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--sel);color:var(--sel-text);padding:8px 16px;border-radius:8px;display:none;z-index:9;max-width:90vw}
+code{background:var(--panel2);padding:2px 6px;border-radius:5px}
+.big{font-size:22px;letter-spacing:3px;font-weight:500}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0 4px}
+/* Households, devices and settings fold open and shut. */
+details>summary{list-style:none;cursor:pointer}details>summary::-webkit-details-marker{display:none}
+.chev{display:inline-block;width:18px;color:var(--dim);transition:transform .12s;flex:none}details[open]>summary .chev{transform:rotate(90deg)}
+.house{background:transparent;margin:20px 0}
+.house>summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0;border-bottom:2px solid var(--panel2)}
+.house>summary h2{margin:0}
+.dev{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:10px 0}
+.dev[open]{border-color:var(--panel2)}
+.dev>summary{display:grid;grid-template-columns:18px minmax(160px,1.4fr) minmax(110px,.8fr) minmax(130px,1fr) minmax(170px,1.3fr);gap:6px 14px;align-items:center;padding:12px 16px}
+.dev>summary .name{font-weight:500}.dev>summary small{display:block;color:var(--dim);font-weight:400}
+.dev .body{padding:4px 18px 18px;border-top:1px solid var(--line)}
+@media (max-width:760px){.dev>summary{grid-template-columns:18px 1fr}.dev>summary>:nth-child(n+3){grid-column:2}}
+.sec{border-top:1px solid var(--line)}
+.sec>summary{display:flex;align-items:center;gap:6px;padding:11px 4px;font-weight:500}
+.sec>summary:hover{color:var(--accent-light)}
+.sec .inner{padding:0 4px 10px 24px}
+.sec .sec>summary{font-weight:400}
+.sec.top>summary{font-size:16px}
+.pill{display:inline-block;padding:1px 8px;border-radius:10px;background:var(--panel2);color:var(--dim);font-size:12px;font-weight:400}
+.pill.accent{background:var(--accent);color:#fff}
+.speed b{font-weight:500}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:400}
+.sub{margin-left:12px}
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="#" onclick="event.preventDefault();showDevices()"><img class="icon" src="icon.png" alt=""><img class="word" src="wordmark.png" alt="tivicraft"></a>
+  <span id="org" class="dim"></span>
+  <nav id="nav"></nav>
+  <span class="sp"></span>
+  <span id="who"></span>
+</header>
+<main id="app"></main>
+<div id="toast" role="status"></div>
+<script>
+"use strict";
+const $=(s,r=document)=>r.querySelector(s);
+const el=(t,a={},...kids)=>{const e=document.createElement(t);for(const[k,v]of Object.entries(a)){if(k==="class")e.className=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else if(v!==false&&v!==null&&v!==undefined)e.setAttribute(k,v===true?"":v)}for(const c of kids.flat())if(c!==null&&c!==undefined&&c!==false)e.append(c instanceof Node?c:document.createTextNode(c));return e};
+const API="/api/v1";
+async function api(method,path,body){
+  const r=await fetch(API+path,{method,headers:{"content-type":"application/json"},body:body===undefined?undefined:JSON.stringify(body),credentials:"same-origin"});
+  const text=await r.text();let data=null;try{data=JSON.parse(text)}catch{}
+  if(r.status===401&&path!=="/login"){showLogin();throw new Error("log in")}
+  if(!r.ok)throw new Error(typeof data==="string"?data:text||r.statusText);
+  return data;
+}
+function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display="none",3000)}
+const ago=ms=>{if(!ms)return"never";const s=Math.max(0,(Date.now()-ms)/1000);if(s<90)return"just now";if(s<5400)return Math.round(s/60)+" min ago";if(s<172800)return Math.round(s/3600)+" h ago";return Math.round(s/86400)+" days ago"};
+const online=ms=>ms&&Date.now()-ms<11*60*1000;
+const chev=()=>el("span",{class:"chev","aria-hidden":"true"},"▸");
+
+let me=null;          // {username, role, org}
+let view="devices";
+const canEdit=()=>me&&me.role!=="viewer";
+const isAdmin=()=>me&&me.role==="admin";
+
+function showLogin(){
+  me=null;$("#who").replaceChildren();$("#nav").replaceChildren();$("#org").textContent="";
+  const user=el("input",{type:"text",placeholder:"Username",autocomplete:"username",autofocus:true});
+  const pw=el("input",{type:"password",placeholder:"Password",autocomplete:"current-password"});
+  const go=async()=>{try{await api("POST","/login",{username:user.value,password:pw.value});await start()}catch(e){toast(e.message.includes("too many")?"Too many tries; wait a minute":"Wrong username or password")}};
+  for(const i of[user,pw])i.addEventListener("keydown",e=>{if(e.key==="Enter")go()});
+  $("#app").replaceChildren(el("div",{id:"login",class:"card"},
+    el("div",{class:"brand"},el("img",{class:"icon",src:"icon.png",alt:""}),el("img",{class:"word",src:"wordmark.png",alt:"tivicraft"})),
+    el("h2",{},"Log in"),user,pw,el("p",{},el("button",{class:"primary",onclick:go},"Log in"))));
+}
+
+function drawHeader(){
+  $("#org").textContent=me.org||"";
+  const nav=[["devices","Devices"]];if(isAdmin())nav.push(["users","Users"]);
+  $("#nav").replaceChildren(...nav.map(([v,l])=>el("button",{class:view===v?"on":"",onclick:()=>v==="users"?showUsers():showDevices()},l)));
+  $("#who").replaceChildren(el("span",{class:"dim"},me.username," ",el("span",{class:"pill"},roleLabel(me.role)))," ",
+    el("button",{class:"link",onclick:showPassword},"Change password"),
+    el("button",{onclick:async()=>{await api("POST","/logout",{});showLogin()}},"Log out"));
+}
+const roleLabel=r=>({admin:"Administrator",manager:"Manager",viewer:"Viewer"})[r]||r;
+
+async function start(){
+  me=await api("GET","/me");
+  showDevices();
+}
+
+// ---------- Devices, grouped by household ----------
+
+let list={devices:[],households:[]};
+const detail=new Map();      // device id -> its full record, once opened
+const openSecs=new Map();    // device id -> the settings sections left open
+let refreshTimer=null;
+
+async function showDevices(){
+  view="devices";drawHeader();
+  try{list=await api("GET","/admin/devices")}catch{return}
+  let code=null;if(canEdit()){try{code=(await api("GET","/admin/join-code")).code}catch{}}
+  const top=[];
+  if(code){
+    const codeEl=el("span",{class:"big"},code);
+    top.push(el("div",{class:"card"},el("h2",{},"Join code"),
+      el("p",{class:"dim"},"On a TV: Settings > Remote administration. Enter this server's address and this code."),
+      el("div",{class:"toolbar"},codeEl,el("button",{onclick:async()=>{codeEl.textContent=(await api("POST","/admin/join-code",{})).code}},"New code"))));
+  }
+  top.push(appCard());
+  const tools=el("div",{class:"toolbar"});
+  if(canEdit()){
+    const name=el("input",{type:"text",placeholder:"New household's name"});
+    const add=async()=>{if(!name.value.trim())return toast("Give the household a name");try{await api("POST","/admin/households",{name:name.value});showDevices()}catch(e){toast(e.message)}};
+    name.addEventListener("keydown",e=>{if(e.key==="Enter")add()});
+    tools.append(name,el("button",{class:"primary",onclick:add},"Add household"));
+  }
+  const groups=[...list.households.map(h=>[h,list.devices.filter(d=>d.household===h.id)]),
+    [null,list.devices.filter(d=>!d.household||!list.households.some(h=>h.id===d.household))]];
+  const body=groups.filter(([h,ds])=>h||ds.length).map(([h,ds])=>household(h,ds));
+  $("#app").replaceChildren(...top,tools,...(list.devices.length||list.households.length?body:[el("div",{class:"card"},el("p",{class:"dim"},"No devices yet. Join a TV with the code above."))]));
+  clearInterval(refreshTimer);refreshTimer=setInterval(refreshSummaries,15000);
+}
+
+function household(h,devices){
+  const title=h?h.name:"Not in a household";
+  const det=el("details",{class:"house",open:true});
+  const btns=[];
+  if(canEdit()&&devices.some(d=>d.can_speed_test))btns.push(el("button",{onclick:e=>{e.preventDefault();speedTestMany(devices)}},"Speed test all"));
+  if(canEdit()&&devices.some(needsUpdate))btns.push(el("button",{onclick:e=>{e.preventDefault();updateMany(devices)}},"Update all"));
+  if(isAdmin()&&devices.some(d=>d.can_move))btns.push(el("button",{onclick:e=>{e.preventDefault();moveMany(devices)}},"Move all"));
+  if(canEdit()&&h){
+    btns.push(el("button",{class:"link",onclick:async e=>{e.preventDefault();const n=prompt("Household name",h.name);if(n===null)return;try{await api("PATCH","/admin/households/"+h.id,{name:n});showDevices()}catch(err){toast(err.message)}}},"Rename"));
+    btns.push(el("button",{class:"link danger",onclick:async e=>{e.preventDefault();if(!confirm(`Remove the household "${h.name}"? Its devices stay, ungrouped.`))return;await api("DELETE","/admin/households/"+h.id);showDevices()}},"Remove"));
+  }
+  det.append(el("summary",{},chev(),el("h2",{},title),el("span",{class:"pill"},devices.length+(devices.length===1?" device":" devices")),el("span",{class:"sp",style:"flex:1"}),...btns));
+  if(!devices.length)det.append(el("p",{class:"dim sub"},"No devices here yet. Open a device and choose this household."));
+  for(const d of devices)det.append(deviceCard(d));
+  return det;
+}
+
+function ipText(d){
+  if(!d.ip)return["—",""];
+  if(!d.ip_private)return[d.ip,"external address"];
+  if(d.speed&&d.speed.public_ip)return[d.speed.public_ip,"from its last internet speed test; on the server's network as "+d.ip];
+  return["Same network as the server","local address "+d.ip+" — run an internet speed test to find its external address"];
+}
+function speedLine(d){
+  const s=d.speed||{};
+  if(d.speed_asked){const secs=(Date.now()-d.speed_asked)/1000;return secs>120?el("span",{class:"bad"},"No answer to the speed test yet. Is the TV on?"):el("span",{class:"dim"},"Testing… this takes up to a minute")}
+  const part=(label,r)=>r?(r.error&&!r.down_mbps?el("div",{},label,": ",el("span",{class:"bad"},r.error)):el("div",{class:"speed"},label,": ↓ ",el("b",{},fmt(r.down_mbps))," ↑ ",el("b",{},fmt(r.up_mbps))," Mbps · ",Math.round(r.ping_ms)," ms")):null;
+  if(!s.internet&&!s.server)return el("span",{class:"dim"},d.can_speed_test?"No speed test yet":"Speed test needs the latest app");
+  return el("div",{},part("Internet",s.internet),part("To server",s.server),el("small",{},"tested "+ago(s.at)));
+}
+const fmt=n=>n>=100?Math.round(n):(Math.round(n*10)/10).toFixed(1);
+
+function summaryCells(d){
+  const[ip,ipNote]=ipText(d);
+  const on=online(d.last_seen);
+  return[chev(),
+    el("div",{class:"name"},d.name," ",updatePill(d),d.label&&d.label!==d.device_name?el("small",{},"TV calls itself "+d.device_name):el("small",{},[d.model,versionText(d)].filter(Boolean).join(" · "))),
+    el("div",{class:on?"ok":"dim"},on?"Online":"Seen "+ago(d.last_seen),el("small",{},(d.status?.playlist_count??0)+" playlists")),
+    el("div",{title:ipNote},ip,el("small",{},ipNote.startsWith("from")?"external, from speed test":ipNote.startsWith("external")?"external address":"")),
+    speedLine(d)];
+}
+
+function deviceCard(d){
+  const det=el("details",{class:"dev",id:"dev-"+d.id});
+  const sum=el("summary",{},...summaryCells(d));
+  const body=el("div",{class:"body"},el("p",{class:"dim"},"Loading…"));
+  det.append(sum,body);
+  det.addEventListener("toggle",()=>{if(det.open)loadDevice(d.id)});
+  if(detail.has(d.id)&&openSecs.get(d.id)?.has("__dev")){det.open=true}
+  return det;
+}
+
+async function refreshSummaries(){
+  if(view!=="devices"||!me)return;
+  let fresh;try{fresh=await api("GET","/admin/devices")}catch{return}
+  const moved=fresh.devices.length!==list.devices.length||fresh.households.length!==list.households.length||fresh.devices.some(d=>list.devices.find(x=>x.id===d.id)?.household!==d.household);
+  list=fresh;
+  if(moved&&!document.querySelector(".dev[open]"))return showDevices();
+  for(const d of fresh.devices){const s=$("#dev-"+d.id+">summary");if(s)s.replaceChildren(...summaryCells(d))}
+  for(const[id,cur]of detail){const f=fresh.devices.find(x=>x.id===id);if(f){Object.assign(cur,{speed:f.speed,speed_asked:f.speed_asked,ip:f.ip,ip_private:f.ip_private,last_seen:f.last_seen,status:f.status,version_code:f.version_code,version_name:f.version_name,update_asked:f.update_asked,update_target:f.update_target});const box=$("#speed-"+id);if(box)box.replaceChildren(speedLine(cur));const ub=$("#update-"+id);if(ub)ub.replaceWith(updateRow(cur))}}
+}
+
+async function loadDevice(id){
+  let d;try{d=await api("GET","/admin/devices/"+id)}catch(e){return toast(e.message)}
+  detail.set(id,d);
+  if(!openSecs.has(id))openSecs.set(id,new Set());
+  openSecs.get(id).add("__dev");
+  drawDevice(id);
+}
+
+function drawDevice(id){
+  const det=$("#dev-"+id);if(!det)return;
+  const d=detail.get(id);
+  det.querySelector("summary").replaceChildren(...summaryCells(d));
+  det.removeEventListener("toggle",det._t);
+  det._t=()=>{if(!det.open)openSecs.get(id)?.delete("__dev");else openSecs.get(id)?.add("__dev")};
+  det.addEventListener("toggle",det._t);
+  det.querySelector(".body").replaceChildren(...deviceBody(d));
+}
+
+async function change(d,changes){
+  try{await api("PATCH","/admin/devices/"+d.id+"/config",{changes});detail.set(d.id,await api("GET","/admin/devices/"+d.id));toast("Saved. The TV picks it up in a few seconds.");drawDevice(d.id)}catch(e){toast("Couldn't save: "+e.message)}
+}
+async function act(d,a,msg){try{await api("POST","/admin/devices/"+d.id+"/action",a);toast(msg)}catch(e){toast(e.message)}}
+
+async function speedTest(d,target){
+  try{await api("POST","/admin/devices/"+d.id+"/speedtest",{target});d.speed_asked=Date.now();const b=$("#speed-"+d.id);if(b)b.replaceChildren(speedLine(d));const s=$("#dev-"+d.id+">summary");if(s){const x=list.devices.find(y=>y.id===d.id);if(x){x.speed_asked=d.speed_asked;s.replaceChildren(...summaryCells(x))}}toast("Asked "+d.name+" to run a speed test");pollSoon()}catch(e){toast(e.message)}
+}
+async function speedTestMany(devices){
+  const ok=devices.filter(d=>d.can_speed_test);
+  for(const d of ok){try{await api("POST","/admin/devices/"+d.id+"/speedtest",{target:"both"})}catch{}}
+  toast(`Asked ${ok.length} TV${ok.length===1?"":"s"} to run a speed test`+(ok.length<devices.length?` (${devices.length-ok.length} need the latest app)`:""));
+  await refreshSummaries();pollSoon();
+}
+function pollSoon(){let n=0;const t=setInterval(async()=>{await refreshSummaries();if(++n>30||!list.devices.some(d=>d.speed_asked&&Date.now()-d.speed_asked<120000))clearInterval(t)},4000)}
+
+function deviceBody(d){
+  const edit=canEdit();
+  const st=d.status||{};
+  const out=[];
+  // Name and household
+  const name=el("input",{type:"text",value:d.label,placeholder:d.device_name,disabled:!edit});
+  const saveName=async()=>{try{await api("PATCH","/admin/devices/"+d.id,{label:name.value});toast("Renamed");await showDevicesKeepOpen()}catch(e){toast(e.message)}};
+  name.addEventListener("keydown",e=>{if(e.key==="Enter")saveName()});
+  const house=el("select",{disabled:!edit,onchange:async()=>{try{await api("PATCH","/admin/devices/"+d.id,{household:house.value||null});toast("Moved");await showDevicesKeepOpen()}catch(e){toast(e.message)}}},
+    el("option",{value:""},"Not in a household"),...list.households.map(h=>{const o=el("option",{value:h.id},h.name);if(h.id===d.household)o.selected=true;return o}));
+  const[ip,ipNote]=ipText(d);
+  out.push(el("div",{class:"row"},el("div",{class:"l"},"Name on this page",el("small",{},"The TV calls itself “"+d.device_name+"”. Leave empty to use that.")),name,edit?el("button",{onclick:saveName},"Save"):null));
+  out.push(el("div",{class:"row"},el("div",{class:"l"},"Household"),house));
+  out.push(el("div",{class:"row"},el("div",{class:"l"},"Address",el("small",{},ipNote)),el("span",{},ip)));
+  out.push(el("div",{class:"row"},el("div",{class:"l"},"About",el("small",{},[d.model,st.last_playlist_update?"playlists updated "+ago(st.last_playlist_update*1000):"",st.last_epg_update?"guide updated "+ago(st.last_epg_update*1000):""].filter(Boolean).join(" · ")),st.errors?.length?el("small",{class:"bad"},st.errors.join("; ")):null)));
+  out.push(updateRow(d));
+  // Speed test
+  const target=el("select",{disabled:!edit||!d.can_speed_test},el("option",{value:"both"},"Internet and server"),el("option",{value:"internet"},"Internet only"),el("option",{value:"server"},"To this server only"));
+  out.push(el("div",{class:"row"},el("div",{class:"l"},"Speed test",el("small",{},d.can_speed_test?"Internet uses Cloudflare's public speed test; “to this server” measures the link to this page's server. Playback may pause while it runs.":"Install the latest Tivicraft on this TV to run speed tests."),el("div",{id:"speed-"+d.id},speedLine(d))),
+    target,el("button",{class:"primary",disabled:!edit||!d.can_speed_test,onclick:()=>speedTest(d,target.value)},"Run speed test")));
+  if(isAdmin())out.push(moveRow(d));
+  if(edit)out.push(el("div",{class:"toolbar"},el("button",{onclick:()=>act(d,{do:"reload_playlists"},"Asked the TV to reload its playlists")},"Reload playlists now"),el("button",{onclick:()=>act(d,{do:"refresh_epg"},"Asked the TV to refresh its guide")},"Refresh guide now")));
+  out.push(el("h3",{style:"margin:18px 0 6px"},"Settings"));
+  out.push(...settingsTree(d));
+  return out;
+}
+
+// ---------- Moving the server to a new address ----------
+
+const MOVE_NOTE="Copy this server's data folder to the new server and start it first. The TV asks the new address whether it knows this TV, and moves only if it does; otherwise it stays here and says why. Plain http:// works only for a TV on the same home network as the new server.";
+function moveRow(d){
+  const url=el("input",{type:"text",placeholder:"https://tivicraft.example.com",disabled:!d.can_move});
+  const go=async()=>{if(!url.value.trim())return toast("Type the new address");if(!confirm(`Tell ${d.name} to use ${url.value.trim()} from now on?`))return;
+    try{const r=await api("POST","/admin/devices/"+d.id+"/move",{url:url.value});toast(`Told ${d.name} to move to ${r.url}. It disappears from this page once it has.`)}catch(e){toast(e.message)}};
+  const note=d.can_move?(d.move_problem?el("small",{class:"bad"},"Last move didn't happen: "+d.move_problem):el("small",{},MOVE_NOTE)):el("small",{},"Install the latest Tivicraft on this TV to move it from here. Otherwise change the address on the TV, under Settings > Remote administration.");
+  return el("div",{class:"row"},el("div",{class:"l"},"Move to a new server address",note),url,el("button",{disabled:!d.can_move,onclick:go},"Move"));
+}
+async function moveMany(devices){
+  const ok=devices.filter(d=>d.can_move);
+  const url=prompt(`New server address for ${ok.length} TV${ok.length===1?"":"s"} here (${ok.map(d=>d.name).join(", ")}).\n\n${MOVE_NOTE}`);
+  if(!url||!url.trim())return;
+  let done=0,last="";for(const d of ok){try{await api("POST","/admin/devices/"+d.id+"/move",{url});done++}catch(e){last=e.message}}
+  toast(done?`Told ${done} TV${done===1?"":"s"} to move`+(ok.length<devices.length?` (${devices.length-ok.length} need the latest app)`:""):"Couldn't: "+last);
+}
+
+async function showDevicesKeepOpen(){await showDevices();for(const[id,s]of openSecs)if(s.has("__dev")){const det=$("#dev-"+id);if(det){det.open=true;drawDevice(id)}}}
+
+// ---------- App updates ----------
+
+const appTarget=()=>list.app?.version_code||0;
+const needsUpdate=d=>d.can_update&&appTarget()>0&&d.version_code<appTarget()&&!d.update_asked;
+const versionText=d=>d.version_name||(d.version?"v"+d.version:"");
+function updatePill(d){
+  if(d.update_asked)return el("span",{class:"pill accent"},"Updating");
+  if(appTarget()>0&&d.version_code<appTarget())return el("span",{class:"pill accent"},"Update available");
+  return null;
+}
+function updateState(d){
+  if(d.update_asked){const mins=(Date.now()-d.update_asked)/60000;return mins>10?el("small",{class:"bad"},"Sent "+ago(d.update_asked)+" and not installed yet. Someone may need to press Install on the TV, or open Tivicraft there again after it updated."):el("small",{},"Sent "+ago(d.update_asked)+". The TV downloads it and Android asks to install it; someone may need to press Install with the remote.")}
+  if(!appTarget())return el("small",{},"Upload the app above to send updates from here.");
+  if(d.version_code>=appTarget())return el("small",{class:"ok"},"Up to date");
+  if(d.update_problem)return el("small",{class:"bad"},d.update_problem);
+  if(!d.can_update)return el("small",{},"This TV's app can't update itself yet. Install the latest version on it once by hand.");
+  return el("small",{},"Version "+list.app.version_name+" is available.");
+}
+function updateRow(d){
+  const can=canEdit()&&needsUpdate(d);
+  return el("div",{class:"row",id:"update-"+d.id},el("div",{class:"l"},"App version: "+(d.version_name||d.version||"unknown"),updateState(d)),
+    canEdit()&&appTarget()&&d.version_code<appTarget()?el("button",{class:"primary",disabled:!can,onclick:()=>sendUpdate(d)},d.update_asked?"Sent":"Send update"):null);
+}
+async function sendUpdate(d){
+  try{await api("POST","/admin/devices/"+d.id+"/update");toast("Sent the update to "+d.name);await refreshSummaries();const cur=detail.get(d.id);if(cur){cur.update_asked=Date.now();const ub=$("#update-"+d.id);if(ub)ub.replaceWith(updateRow(cur))}}catch(e){toast(e.message)}
+}
+async function updateMany(devices){
+  const want=devices.filter(needsUpdate);let sent=0;
+  for(const d of want){try{await api("POST","/admin/devices/"+d.id+"/update");sent++}catch{}}
+  const old=devices.filter(d=>!d.can_update&&appTarget()&&d.version_code<appTarget()).length;
+  toast(`Sent the update to ${sent} TV${sent===1?"":"s"}`+(old?` (${old} need the latest app installed by hand once)`:""));
+  await refreshSummaries();
+}
+function appCard(){
+  const a=list.app;
+  const info=a?el("p",{},el("b",{},"Version "+a.version_name)," ",el("span",{class:"dim"},`· ${(a.size/1048576).toFixed(1)} MB · ${a.release?"from GitHub release "+a.release+", taken":"uploaded"} ${ago(a.uploaded)} by ${a.uploaded_by}`)):el("p",{class:"dim"},"No app uploaded yet.");
+  const behind=list.devices.filter(d=>a&&d.version_code<a.version_code).length;
+  const parts=[el("h2",{},"Tivicraft app"),info];
+  if(a)parts.push(el("p",{class:"dim"},behind?`${behind} TV${behind===1?" is":"s are"} on an older version.`:"Every TV is on this version or newer."));
+  if(isAdmin()){const rel=el("div",{});parts.push(rel);drawRelease(rel)}
+  const tools=el("div",{class:"toolbar"});
+  if(isAdmin()){
+    const file=el("input",{type:"file",accept:".apk,application/vnd.android.package-archive",style:"width:auto"});
+    tools.append(file,el("button",{class:"primary",onclick:async()=>{
+      const f=file.files[0];if(!f)return toast("Choose the APK file first");
+      toast("Uploading…");
+      try{const r=await fetch(API+"/admin/app",{method:"POST",body:f,credentials:"same-origin",headers:{"content-type":"application/vnd.android.package-archive"}});const t=await r.text();if(!r.ok)throw new Error(t);toast("Uploaded");showDevices()}catch(e){toast("Couldn't upload: "+e.message)}
+    }},"Upload"));
+    if(a)tools.append(el("button",{class:"link danger",onclick:async()=>{if(!confirm("Remove the uploaded app? TVs keep the version they have."))return;await api("DELETE","/admin/app");showDevices()}},"Remove"));
+  }
+  if(canEdit()&&list.devices.some(needsUpdate))tools.append(el("button",{onclick:()=>updateMany(list.devices)},"Update all TVs"));
+  if(tools.childNodes.length)parts.push(tools);
+  if(isAdmin())parts.push(el("p",{class:"dim"},"Or upload the APK built on your computer (android/build/outputs/apk/debug/channelboard-tv-debug.apk). Only Tivicraft is accepted, and a TV only installs it if it's signed with the same key as the app it already has."));
+  return el("div",{class:"card"},...parts);
+}
+
+// The latest release on GitHub, beside the app the server holds. The server looks every 6 hours; Check looks now.
+async function drawRelease(box,data){
+  if(!data){try{data=await api("GET","/admin/app/release")}catch{return}}
+  const a=list.app,last=data.last||{},r=last.release;
+  if(!data.repo){box.replaceChildren(el("p",{class:"dim"},"Checking GitHub for releases is off (CHANNELBOARD_RELEASE_REPO is empty)."));return}
+  const when=r&&r.published?new Date(r.published).toLocaleString():"";
+  const same=r&&a&&r.sha256&&r.sha256===a.sha256;
+  const line=r?el("p",{},"Latest release on GitHub: ",el("b",{},r.tag)," ",el("span",{class:"dim"},`· ${(r.size/1048576).toFixed(1)} MB · published ${when}`+(same?" · the server has this one":""))):el("p",{class:"dim"},last.checked?"No release found on GitHub.":"Not checked GitHub yet.");
+  const notes=[];
+  if(last.error)notes.push(el("p",{class:"dim"},"Last check: "+last.error));
+  notes.push(el("p",{class:"dim"},`From ${data.repo}, checked ${ago(last.checked)}.`));
+  const check=el("button",{onclick:async()=>{check.disabled=true;try{drawRelease(box,await api("POST","/admin/app/release/check"))}catch(e){toast(e.message);check.disabled=false}}},"Check now");
+  const take=el("button",{class:same?"":"primary",disabled:!r,onclick:()=>takeRelease(take)},"Download from GitHub");
+  box.replaceChildren(line,el("div",{class:"toolbar"},take,check),...notes);
+}
+async function takeRelease(btn,confirm=false){
+  btn.disabled=true;btn.textContent="Downloading…";
+  try{
+    const v=await api("POST","/admin/app/release/install",{confirm});
+    if(v.older){
+      if(window.confirm(`The release is version ${v.release_version}, older than the server's ${v.held_version}. Replace the server's app with the older one?`))return takeRelease(btn,true);
+      toast("Kept version "+v.held_version);
+    }else if(v.same)toast("The server already has this version");
+    else toast("Took version "+v.app.version_name+" from GitHub");
+  }catch(e){toast("Couldn't download: "+e.message)}
+  showDevices();
+}
+
+// ---------- Settings, laid out as the TV's Settings menu ----------
+
+// The TV's Settings pages, in its order (src/ui_settings.rs). Older TVs send their rows sorted by name, so this keeps the top level right for them too.
+const PAGE_ORDER=["General","Playlists","EPG","Appearance","Playback","Parental controls","Other","Movies and shows","Watch sync","Sports"];
+
+function section(d,key,title,content,{top=false,note=null}={}){
+  const opened=openSecs.get(d.id);
+  const det=el("details",{class:"sec"+(top?" top":"")});
+  if(opened?.has(key))det.open=true;
+  det.addEventListener("toggle",()=>{if(det.open)opened.add(key);else opened.delete(key)});
+  det.append(el("summary",{},chev(),title,note?el("span",{class:"pill"},note):null),el("div",{class:"inner"},content));
+  return det;
+}
+
+function settingsTree(d){
+  const rows=d.schema?.rows||[];
+  // Build the page tree in the order the rows first name each page.
+  const root={kids:new Map(),rows:[]};
+  for(const r of rows){let n=root;for(const part of r.page.split(" > ")){if(!n.kids.has(part))n.kids.set(part,{kids:new Map(),rows:[]});n=n.kids.get(part)}n.rows.push(r)}
+  const tops=[...new Set([...PAGE_ORDER,...root.kids.keys()])];
+  const extra={"Playlists":()=>playlists(d),"EPG":()=>guideSources(d),"Movies and shows":()=>addons(d)};
+  const extraTitle={"EPG":"EPG sources","Movies and shows":"Add-ons"};
+  const draw=(node,path)=>{
+    const parts=[];
+    if(node.rows.length)parts.push(el("div",{},node.rows.map(r=>el("div",{class:"row"},el("div",{class:"l"},r.label),control(d,r)))));
+    for(const[name,kid]of node.kids)parts.push(section(d,path+" > "+name,name,draw(kid,path+" > "+name)));
+    return parts;
+  };
+  const out=[];
+  if(!d.schema)out.push(el("p",{class:"dim"},"This TV hasn't sent its list of settings yet. It does so the next time it syncs."));
+  for(const t of tops){
+    const node=root.kids.get(t);
+    const content=[];
+    if(t==="Playlists")content.push(extra[t]());
+    if(node)content.push(...draw(node,t));
+    if(extra[t]&&t!=="Playlists")content.push(section(d,t+" > "+extraTitle[t],extraTitle[t],extra[t]()));
+    if(!content.length)continue;
+    out.push(section(d,t,t,content,{top:true,note:t==="Playlists"?String(itemsOf(d,"pl:").length):null}));
+  }
+  out.push(section(d,"__copy","Copy to other devices",copyCard(d),{top:true}));
+  out.push(section(d,"__actions","Messages, PIN and removal",actions(d),{top:true}));
+  return out;
+}
+
+function control(d,row){
+  const dis=!canEdit();
+  const cfg=k=>d.config[k]?.value;
+  const key="s:"+row.key,v=cfg(key),val=v===undefined||v===null?row.default:v;
+  if(row.kind==="switch")return el("button",{class:"sw"+(val==="1"?" on":""),disabled:dis,onclick:()=>change(d,{[key]:val==="1"?"0":"1"}),"aria-label":row.label,"aria-pressed":val==="1"?"true":"false"});
+  if(row.kind==="choice"){const s=el("select",{disabled:dis,onchange:()=>change(d,{[key]:s.value})},...row.choices.map(([l,x])=>{const o=el("option",{value:x},l);if(x===val)o.selected=true;return o}));return s}
+  if(row.kind==="number"){const i=el("input",{type:"number",value:val,disabled:dis,onchange:()=>change(d,{[key]:i.value})});return i}
+  if(row.kind==="secret"){const set=cfg("x:"+row.key)==="set";const i=el("input",{type:"password",disabled:dis,placeholder:set?"set — type to replace":"not set",onchange:()=>{if(i.value)change(d,{["x:"+row.key]:i.value})}});return i}
+  const i=el("input",{type:"text",value:val,disabled:dis,onchange:()=>change(d,{[key]:i.value})});return i;
+}
+
+function itemsOf(d,prefix){return Object.entries(d.config).filter(([k])=>k.startsWith(prefix)).map(([k,e])=>[k.slice(prefix.length),e.value])}
+
+function guideSources(d){
+  const dis=!canEdit();
+  const fromPlaylists=itemsOf(d,"pl:").filter(([,p])=>p.epg_url).map(([,p])=>[p.epg_url,p.name]);
+  const input=el("input",{type:"text",placeholder:"Guide source address (XMLTV)",disabled:dis});
+  return el("div",{},
+    fromPlaylists.map(([u,n])=>el("div",{class:"row"},el("div",{class:"l"},u,el("small",{},"from playlist "+(n||"")+" — change it under Playlists")))),
+    itemsOf(d,"ep:").map(([k])=>el("div",{class:"row"},el("div",{class:"l"},k),dis?null:el("button",{class:"danger",onclick:()=>change(d,{["ep:"+k]:null})},"Remove"))),
+    dis?null:el("div",{class:"row"},input,el("button",{class:"primary",onclick:()=>{if(input.value.trim())change(d,{["ep:"+input.value.trim()]:{name:""}})}},"Add")));
+}
+function addons(d){
+  const dis=!canEdit();
+  const input=el("input",{type:"text",placeholder:"Add-on manifest address",disabled:dis});
+  const items=itemsOf(d,"ad:");
+  return el("div",{},items.length?null:el("p",{class:"dim"},"No add-ons."),items.map(([k,v])=>el("div",{class:"row"},el("div",{class:"l"},k),
+    el("button",{class:"sw"+(v?.enabled?" on":""),disabled:dis,onclick:()=>change(d,{["ad:"+k]:{enabled:!v?.enabled}}),"aria-label":"enabled"}),
+    dis?null:el("button",{class:"danger",onclick:()=>change(d,{["ad:"+k]:null})},"Remove"))),
+    dis?null:el("div",{class:"row"},input,el("button",{class:"primary",onclick:()=>{let u=input.value.trim();if(!u)return;if(!u.endsWith("manifest.json"))u=u.replace(/\/$/,"")+"/manifest.json";change(d,{["ad:"+u]:{enabled:true}})}},"Add")));
+}
+function playlists(d){
+  const dis=!canEdit();
+  const wrap=el("div");
+  for(const[id,p]of itemsOf(d,"pl:")){
+    const f=(name,type="text",ph="")=>el("input",{type,value:p[name]??"",placeholder:ph||name,disabled:dis});
+    const name=f("name"),url=f("url",undefined,p.kind==="stalker"?"":"Address"),disp=p.kind==="dispatcharr",user=f("username",undefined,disp?"username (empty for an API key)":""),pass=el("input",{type:"password",disabled:dis,placeholder:p.password==="set"?(disp&&!p.username?"API key set — type to replace":"password set — type to replace"):(disp?"password or API key":"password")}),epg=f("epg_url",undefined,"Guide address"),ua=f("user_agent",undefined,"User agent");
+    const save=(extra={})=>change(d,{["pl:"+id]:{...p,name:name.value,url:url.value,username:user.value,password:pass.value||"set",epg_url:epg.value,user_agent:ua.value,...extra}});
+    const tv=el("button",{class:"sw"+(p.enabled_tv?" on":""),disabled:dis,onclick:()=>save({enabled_tv:!p.enabled_tv}),"aria-label":"Live TV"});
+    const vod=el("button",{class:"sw"+(p.enabled_vod?" on":""),disabled:dis,onclick:()=>save({enabled_vod:!p.enabled_vod}),"aria-label":"Movies and shows"});
+    wrap.append(section(d,"Playlists > "+id,p.name||"Playlist",el("div",{},
+      el("div",{class:"row"},name,url),
+      p.kind==="xtream"||disp?el("div",{class:"row"},user,pass):null,
+      el("div",{class:"row"},epg,ua),
+      el("div",{class:"row"},el("span",{class:"l"},"Live TV"),tv,el("span",{class:"l"},"Movies and shows"),vod),
+      dis?null:el("div",{class:"row"},el("button",{class:"primary",onclick:()=>save()},"Save"),el("button",{class:"danger",onclick:()=>confirm("Remove this playlist?")&&change(d,{["pl:"+id]:null})},"Remove"))),{note:p.kind}));
+  }
+  if(!dis){
+    const n=el("input",{type:"text",placeholder:"Name"}),u=el("input",{type:"text",placeholder:"M3U address"}),e=el("input",{type:"text",placeholder:"Guide address (optional)"});
+    wrap.append(section(d,"Playlists > __add","Add an M3U playlist",el("div",{},el("div",{class:"row"},n,u),el("div",{class:"row"},e,el("button",{class:"primary",onclick:()=>{if(!/^https?:\/\//.test(u.value.trim()))return toast("Enter the playlist's web address");const id=Math.random().toString(16).slice(2,14);change(d,{["pl:"+id]:{name:n.value||"Playlist",kind:"m3u",url:u.value.trim(),username:"",password:"",portal:"",mac:"",enabled_tv:true,enabled_vod:true,epg_url:e.value.trim(),user_agent:"",options:{}}})}},"Add")))));
+  }
+  return wrap;
+}
+function copyCard(d){
+  const dis=!canEdit();
+  const others=list.devices.filter(x=>x.id!==d.id);
+  // Each choice is one or more setting-name prefixes. Watch sync is the scrob address, the recommendations switch
+  // and the scrob API key; a TV signed in with a code has no key to copy, so the other TV signs in on its own.
+  const parts=[[["s:"],"Settings"],[["pl:"],"Playlists"],[["ep:"],"Guide sources"],[["ad:"],"Add-ons"],[["s:scrob_","x:scrob_"],"Watch sync (scrob address, switch and API key)"],[["x:"],"Keys (debrid, sports, scrob)"]];
+  const pc=parts.map(([p,l])=>[p,l,el("input",{type:"checkbox",checked:p[0]==="s:",disabled:dis})]);
+  const name=x=>x.name+(x.household?" ("+(list.households.find(h=>h.id===x.household)?.name||"")+")":"");
+  const tc=others.map(x=>[x.id,name(x),el("input",{type:"checkbox",disabled:dis})]);
+  return el("div",{},el("p",{class:"dim"},"Copy this device's…"),pc.map(([p,l,c])=>el("label",{class:"row"},c,l)),
+    el("p",{class:"dim"},"…to"),tc.length?tc.map(([i,n,c])=>el("label",{class:"row"},c,n)):el("p",{class:"dim"},"No other devices."),
+    dis?null:el("button",{class:"primary",onclick:async()=>{const to=tc.filter(([,,c])=>c.checked).map(([i])=>i),ps=[...new Set(pc.filter(([,,c])=>c.checked).flatMap(([p])=>p))];if(!to.length||!ps.length)return toast("Choose what to copy and where");try{await api("POST","/admin/devices/"+d.id+"/copy",{to,parts:ps});toast("Copied")}catch(e){toast(e.message)}}},"Copy"));
+}
+function actions(d){
+  if(!canEdit())return el("p",{class:"dim"},"Your account can only look.");
+  const msg=el("input",{type:"text",placeholder:"Message to show on the TV"});
+  return el("div",{},
+    el("div",{class:"row"},msg,el("button",{onclick:()=>msg.value&&act(d,{do:"message",text:msg.value},"Sent")},"Send message")),
+    el("div",{class:"row"},el("div",{class:"l"},"Clear the parental PIN",el("small",{},"The PIN is never readable here; this only removes it.")),el("button",{class:"danger",onclick:()=>confirm("Clear the PIN on this TV?")&&act(d,{do:"clear_pin"},"PIN will be cleared")},"Clear PIN")),
+    el("div",{class:"row"},el("div",{class:"l"},"Remove this device",el("small",{},"It keeps its settings and stops syncing.")),el("button",{class:"danger",onclick:async()=>{if(!confirm("Remove "+d.name+"?"))return;await api("DELETE","/admin/devices/"+d.id);detail.delete(d.id);openSecs.delete(d.id);showDevices()}},"Remove")));
+}
+
+// ---------- Accounts ----------
+
+async function showUsers(){
+  view="users";drawHeader();clearInterval(refreshTimer);
+  let users;try{users=(await api("GET","/admin/users")).users}catch(e){return toast(e.message)}
+  const roleSel=(value,onchange)=>{const s=el("select",{onchange:()=>onchange(s.value)},...[["manager","Manager"],["viewer","Viewer"],["admin","Administrator"]].map(([v,l])=>{const o=el("option",{value:v},l);if(v===value)o.selected=true;return o}));return s};
+  const rows=users.map(u=>el("tr",{},
+    el("td",{},u.username,u.username===me.username?el("span",{class:"dim"}," (you)"):null),
+    el("td",{},u.username===me.username?roleLabel(u.role):roleSel(u.role,async r=>{try{await api("PATCH","/admin/users/"+u.id,{role:r});toast("Changed")}catch(e){toast(e.message);showUsers()}})),
+    el("td",{class:"dim"},new Date(u.created).toLocaleDateString()),
+    el("td",{},u.username===me.username?null:[el("button",{class:"link",onclick:async()=>{const p=prompt("New password for "+u.username+" (at least 8 characters)");if(!p)return;try{await api("PATCH","/admin/users/"+u.id,{password:p});toast("Password changed; they're logged out")}catch(e){toast(e.message)}}},"Set password"),
+      el("button",{class:"link danger",onclick:async()=>{if(!confirm("Remove the account "+u.username+"?"))return;try{await api("DELETE","/admin/users/"+u.id);showUsers()}catch(e){toast(e.message)}}},"Remove")])));
+  const name=el("input",{type:"text",placeholder:"Username",autocomplete:"off"}),pw=el("input",{type:"password",placeholder:"Password (8 or more)",autocomplete:"new-password"});
+  let role="manager";const rs=roleSel(role,r=>role=r);
+  $("#app").replaceChildren(
+    el("div",{class:"card"},el("h2",{},"Accounts"),
+      el("p",{class:"dim"},"Managers can change devices, households and settings. Viewers can only look. Administrators can also manage accounts."),
+      el("table",{},el("thead",{},el("tr",{},...["Username","Role","Added",""].map(h=>el("th",{},h)))),el("tbody",{},rows))),
+    el("div",{class:"card"},el("h2",{},"Add an account"),el("div",{class:"toolbar"},name,pw,rs,
+      el("button",{class:"primary",onclick:async()=>{try{await api("POST","/admin/users",{username:name.value,password:pw.value,role});toast("Added "+name.value);showUsers()}catch(e){toast(e.message)}}},"Add"))));
+}
+
+function showPassword(){
+  view="password";drawHeader();clearInterval(refreshTimer);
+  const cur=el("input",{type:"password",placeholder:"Current password",autocomplete:"current-password"}),a=el("input",{type:"password",placeholder:"New password",autocomplete:"new-password"}),b=el("input",{type:"password",placeholder:"New password again",autocomplete:"new-password"});
+  $("#app").replaceChildren(el("div",{class:"card",style:"max-width:440px"},el("h2",{},"Change your password"),
+    isAdmin()?el("p",{class:"dim"},"If you're the administrator named in the server's settings (CHANNELBOARD_ADMIN_USER), the password there sets yours again whenever the server restarts."):null,
+    el("div",{class:"row"},cur),el("div",{class:"row"},a),el("div",{class:"row"},b),
+    el("div",{class:"toolbar"},el("button",{class:"primary",onclick:async()=>{if(a.value!==b.value)return toast("The new passwords don't match");try{await api("POST","/password",{current:cur.value,new:a.value});toast("Password changed");showDevices()}catch(e){toast(e.message)}}},"Change"),el("button",{onclick:showDevices},"Cancel"))));
+}
+
+start().catch(()=>{});
+</script>
+</body>
+</html>

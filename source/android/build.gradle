@@ -1,0 +1,46 @@
+plugins {
+    id 'com.android.application' version '9.4.1'
+}
+
+// Every build gets a higher version code than the last: the minutes since the start of 2025. The management server
+// and the app's self-update compare these to know which build is newer. The name is when it was built, in the same
+// form as the release tags (v2026.12.06), so the version shown on a TV and on the server page matches its release.
+def buildVersionCode = (int) java.time.Duration.between(java.time.Instant.parse('2025-01-01T00:00:00Z'), java.time.Instant.now()).toMinutes()
+def buildVersionName = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern('yyyy.MM.dd HH:mm'))
+
+android {
+    namespace 'app.channelboard.tv'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'app.channelboard.tv'
+        minSdk 24
+        targetSdk 34
+        versionCode buildVersionCode
+        versionName buildVersionName
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Signed with this computer's development key, so it can be installed on your own TV.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // The Rust part of the app, built for each kind of processor by build_apk.bat.
+    sourceSets.main.jniLibs.srcDirs = ['jniLibs']
+}
+
+dependencies {
+    implementation 'androidx.games:games-activity:4.4.0'
+    implementation 'androidx.appcompat:appcompat:1.7.1'
+    implementation 'androidx.media3:media3-exoplayer:1.11.1'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.11.1'
+    implementation 'androidx.media3:media3-ui:1.11.1'
+}

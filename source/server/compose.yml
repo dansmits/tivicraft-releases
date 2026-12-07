@@ -1,0 +1,17 @@
+services:
+  channelboard:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    volumes:
+      - channelboard-data:/data
+    environment:
+      # The administrator's username, and their password (set again at every start). More accounts are added on the page.
+      CHANNELBOARD_ADMIN_USER: ${CHANNELBOARD_ADMIN_USER:-admin}
+      CHANNELBOARD_ADMIN_PASSWORD: ${CHANNELBOARD_ADMIN_PASSWORD:?set a password for the web page}
+      CHANNELBOARD_ORG_NAME: ${CHANNELBOARD_ORG_NAME:-Tivicraft}
+volumes:
+  channelboard-data:

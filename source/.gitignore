@@ -1,0 +1,27 @@
+# Rust build output
+/target/
+/target_check/
+
+# Packaged builds
+/dist/
+*.apk
+*.aab
+
+# Android / Gradle
+/android/.gradle/
+/android/build/
+/android/local.properties
+/android/jniLibs/
+*.jks
+*.keystore
+
+# Scratch: screenshots and logs
+/shots/
+/shot_*.png
+__pycache__/
+*.pyc
+*.log
+*.bat
+
+# The household TVs' addresses, for android/build_apk.sh install
+/android/tvs.txt
