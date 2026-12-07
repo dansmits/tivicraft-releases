@@ -7,7 +7,7 @@
 
 use crate::model::*;
 use crate::util;
-use channelboard_proto::{EnrollReply, EnrollRequest, HelloReply, Schema, SpeedReport, SpeedResult, SyncReply, SyncRequest, WaitReply};
+use channelboard_proto::{AppInfo, EnrollReply, EnrollRequest, HelloReply, Schema, SpeedReport, SpeedResult, SyncReply, SyncRequest, WaitReply};
 use std::io::Read;
 use std::time::Instant;
 
@@ -235,17 +235,31 @@ pub fn speed_test(state: &ManagedState, which: &str) -> Result<(), String> {
     util::post_body(&format!("{}/api/v1/speedtest", state.server_url), &[("Authorization", &bearer(state))], "application/json", &body).map(|_| ())
 }
 
+/// The app the server holds, for Settings > About's update check. None when it holds none.
+pub fn server_app(state: &ManagedState) -> Result<Option<AppInfo>, String> {
+    match util::get_json(&format!("{}/api/v1/app/info", state.server_url), &[("Authorization", &bearer(state))]) {
+        Ok(value) => serde_json::from_value(value).map(Some).map_err(|_| "the server gave an unexpected answer".to_string()),
+        // No app uploaded, or a server from before this check: look elsewhere.
+        Err(e) if e.contains("404") => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
 /// Downloads the app update the server holds into this app's own folder, checking its size and SHA-256 against
 /// what the server announced. Gives the file's path.
 pub fn download_update(state: &ManagedState, size: u64, sha256: &str) -> Result<String, String> {
+    download_checked(&format!("{}/api/v1/app/apk", state.server_url), &[("Authorization", &bearer(state))], size, sha256)
+}
+
+/// Downloads an app update to this app's own folder, refusing it unless its size and SHA-256 are as announced.
+pub fn download_checked(url: &str, headers: &[(&str, &str)], size: u64, sha256: &str) -> Result<String, String> {
     use sha2::{Digest, Sha256};
     use std::io::Write;
-    let resp = util::agent()
-        .get(&format!("{}/api/v1/app/apk", state.server_url))
-        .set("User-Agent", util::DEFAULT_UA)
-        .set("Authorization", &bearer(state))
-        .call()
-        .map_err(util::short_err)?;
+    let mut req = util::agent().get(url).set("User-Agent", util::DEFAULT_UA);
+    for (k, v) in headers {
+        req = req.set(k, v);
+    }
+    let resp = req.call().map_err(util::short_err)?;
     let path = util::data_dir().join("update.apk");
     let mut file = std::fs::File::create(&path).map_err(|_| "couldn't save the update".to_string())?;
     let mut reader = resp.into_reader().take(size + 1);

@@ -148,6 +148,8 @@ pub enum JobResult {
     /// A new address for the management server was checked: the address as typed or sent, and the address to store
     /// or why not. `asked_by_server` when the server sent it, rather than someone typing it on this device.
     ServerChecked { url: String, result: Result<String, String>, asked_by_server: bool },
+    /// Settings > About's check for a newer version.
+    UpdateChecked(Result<crate::selfupdate::Offer, String>),
     DebridTest(Result<String, String>),
     RecordingDone { id: String, result: Result<(), String> },
 }
@@ -475,6 +477,15 @@ pub struct App {
     pub move_status: String,
     /// Why the last move the server asked for didn't happen; sent back to it in the status.
     pub move_problem: String,
+    /// Settings > About's update check: what it says, the version found that's newer than this one, and whether
+    /// a check or download is under way.
+    pub update_status: String,
+    pub update_offer: Option<crate::selfupdate::Offer>,
+    pub update_busy: bool,
+    /// Why the last update didn't install (kept by Android's side across restarts), polled every few seconds; a
+    /// change is sent to the management server straight away.
+    pub update_problem_seen: String,
+    pub update_problem_polled: i64,
     pub message_seen: String,
     pub message_shown: bool,
     /// Reminders that are due, shown one at a time in the reminder popup; when the first was put up; and its button.
@@ -795,6 +806,11 @@ impl App {
             move_url: String::new(),
             move_status: String::new(),
             move_problem: String::new(),
+            update_status: String::new(),
+            update_offer: None,
+            update_busy: false,
+            update_problem_seen: String::new(),
+            update_problem_polled: 0,
             message_seen: String::new(),
             message_shown: false,
             reminder_due: Vec::new(),
@@ -1957,6 +1973,54 @@ impl App {
         self.spawn(move || JobResult::Enrolled(admin::enroll(&url, &code, &name, &model)));
     }
 
+    /// Settings > About: asks the management server (when managed) or GitHub for the newest version.
+    pub fn check_for_update(&mut self) {
+        if self.update_busy {
+            return;
+        }
+        self.update_busy = true;
+        self.update_status = "Checking…".into();
+        let managed = self.store.managed.clone();
+        self.spawn(move || JobResult::UpdateChecked(crate::selfupdate::check(managed.as_ref())));
+    }
+
+    /// Downloads the version the check found and hands it to Android's installer, which asks to confirm.
+    pub fn install_offered_update(&mut self) {
+        let Some(offer) = self.update_offer.clone() else { return };
+        if self.update_busy {
+            return;
+        }
+        if !tv::can_install_updates() {
+            tv::ask_install_permission();
+            self.update_status = "Allow Tivicraft in the list that opened, then choose Install again".into();
+            return;
+        }
+        tv::clear_update_problem();
+        self.update_busy = true;
+        self.update_status = format!("Downloading {}…", offer.info.version_name);
+        let managed = self.store.managed.clone();
+        self.spawn(move || JobResult::UpdateDownloaded(crate::selfupdate::download(&offer, managed.as_ref())));
+    }
+
+    /// Notices, every few seconds, when an update fails to install (or that problem clears), and tells the
+    /// management server at once instead of at the next heartbeat.
+    fn update_problem_tick(&mut self, now: i64) {
+        if !tv::INSIDE || now - self.update_problem_polled < 3 {
+            return;
+        }
+        self.update_problem_polled = now;
+        let problem = tv::update_problem();
+        if problem != self.update_problem_seen {
+            if !problem.is_empty() && self.update_offer.is_some() {
+                self.update_status = "Not installed. Choose Install to try again".into();
+            }
+            self.update_problem_seen = problem;
+            if self.store.managed.is_some() {
+                self.sync_now();
+            }
+        }
+    }
+
     /// Checks a new address for the management server, and moves there if it knows this device.
     pub fn start_server_move(&mut self, url: String, asked_by_server: bool) {
         let Some(state) = self.store.managed.clone() else { return };
@@ -2315,20 +2379,43 @@ impl App {
             }
             JobResult::Left => {}
             JobResult::ServerChecked { url, result, asked_by_server } => self.server_checked(url, result, asked_by_server),
-            JobResult::UpdateDownloaded(result) => match result {
-                Ok(path) => {
-                    if tv::install_update(&path) {
-                        self.managed_log("Installing the app update".into());
-                    } else {
-                        self.managed_log("Couldn't start installing the app update".into());
-                        self.toast("The app update couldn't be installed");
+            JobResult::UpdateChecked(result) => {
+                self.update_busy = false;
+                match result {
+                    Ok(offer) => {
+                        let (have, _) = tv::app_version();
+                        if offer.info.version_code > have {
+                            self.update_status = format!("{} is available {}", offer.info.version_name, offer.from_text());
+                            self.update_offer = Some(offer);
+                        } else {
+                            self.update_status = format!("Up to date ({} has {})", if offer.source == crate::selfupdate::Source::Server { "the management server" } else { "GitHub" }, offer.info.version_name);
+                            self.update_offer = None;
+                        }
+                    }
+                    Err(e) => self.update_status = format!("Couldn't check: {e}"),
+                }
+            }
+            JobResult::UpdateDownloaded(result) => {
+                self.update_busy = false;
+                match result {
+                    Ok(path) => {
+                        if tv::install_update(&path) {
+                            self.managed_log("Installing the app update".into());
+                            self.update_status = "Android asks to install it: press Right to choose Install (Cancel is chosen first), then OK".into();
+                            self.toast("When Android asks, press Right to choose Install, then OK");
+                        } else {
+                            self.managed_log("Couldn't start installing the app update".into());
+                            self.update_status = "The update couldn't be installed".into();
+                            self.toast("The app update couldn't be installed");
+                        }
+                    }
+                    Err(e) => {
+                        self.managed_log(format!("Couldn't download the app update: {e}"));
+                        self.update_status = format!("Couldn't download it: {e}");
+                        self.toast(format!("The app update couldn't be downloaded: {e}"));
                     }
                 }
-                Err(e) => {
-                    self.managed_log(format!("Couldn't download the app update: {e}"));
-                    self.toast(format!("The app update couldn't be downloaded: {e}"));
-                }
-            },
+            }
             JobResult::DebridTest(result) => {
                 self.debrid_status = match result {
                     Ok(text) => text,
@@ -2383,6 +2470,7 @@ impl App {
 
         self.reminders_tick(now);
 
+        self.update_problem_tick(now);
         self.sync_tick(now);
 
         if let Some((key, at)) = self.pending_history.clone() {

@@ -94,6 +94,9 @@ pub enum Cmd {
     Join,
     /// Use the management server address typed on the Remote administration page.
     MoveServer,
+    /// Settings > About: look for a newer version, and install the one found.
+    CheckUpdate,
+    InstallUpdate,
     ScrobSignIn,
     ScrobTest,
     ScrobSignOut,
@@ -690,12 +693,30 @@ impl App {
                 } else {
                     crate::util::APP_VERSION.to_string()
                 };
-                ("About".into(), vec![
+                let mut rows = vec![
                     info("Device name", tv::device_name()),
                     info("Version", version),
+                ];
+                if tv::INSIDE {
+                    let status = if self.update_status.is_empty() {
+                        if self.store.managed.is_some() { "From the management server, or GitHub if it has none" } else { "From GitHub" }.to_string()
+                    } else {
+                        self.update_status.clone()
+                    };
+                    rows.push(run("Check for updates", Cmd::CheckUpdate).with_value(status));
+                    if let Some(offer) = &self.update_offer {
+                        let size = format!("{:.0} MB {}", offer.info.size as f64 / 1e6, offer.from_text());
+                        rows.push(run(format!("Install {}", offer.info.version_name), Cmd::InstallUpdate).with_value(size));
+                    }
+                    if !self.update_problem_seen.is_empty() {
+                        rows.push(note(self.update_problem_seen.clone()));
+                    }
+                }
+                rows.extend([
                     info("License", format!("{} is free software under the GNU GPL version 3", crate::util::APP_NAME)),
                     note("Includes egui_glow (MIT or Apache-2.0) and the Roboto font (Apache-2.0). NOTICE.md in the source code lists everything used from other projects."),
-                ])
+                ]);
+                ("About".into(), rows)
             }
             MenuPage::List { title, key, options, note: text } => {
                 let current = self.key_get(key);

@@ -33,12 +33,20 @@ the TV: Settings > Remote administration, enter the server address and the code.
 1. Build the app on your computer (`android/build_apk.sh`). Every build gets a higher version number.
 2. Give the server the app, either way:
    - Publish it as `tivicraft.apk` in a release of the public releases repository
-     (`gh release create vYYYY.MM.DD tivicraft.apk -R dansmits/tivicraft-releases --latest`). Log in as an
+     with a `version.json` beside it (`{"version_code": …, "version_name": "…"}`, from the APK)
+     (`gh release create vYYYY.MM.DD tivicraft.apk version.json -R dansmits/tivicraft-releases --latest`). Log in as an
      administrator, and under **Tivicraft app** press **Download from GitHub**.
    - Or upload `android/build/outputs/apk/debug/channelboard-tv-debug.apk` under **Tivicraft app**.
 
    The server only accepts Tivicraft itself, either way.
 3. Press **Send update** on a TV, **Update all** on a household, or **Update all TVs**.
+4. On the TV, Android asks to install it. Its screen starts on **Cancel**: press Right to choose **Install**, then
+   OK. If it's cancelled the page says so; after 10 minutes the button turns into **Send again**.
+
+A TV can also look for itself: Settings > About > **Check for updates**. A TV joined to this server takes the app
+this server holds (`/api/v1/app/info`, then `/api/v1/app/apk`), so you decide which version managed TVs get; a TV
+that isn't joined, or whose server holds no app, takes GitHub's latest release. Either way the TV checks the file's
+size and SHA-256 before Android installs it.
 
 **Releases on GitHub.** The server looks up the repository's latest release when it starts and every 6 hours after
 (only its details: the name, date, size and checksum), and **Check now** looks straight away. The page shows that

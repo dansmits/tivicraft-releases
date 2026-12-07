@@ -184,6 +184,17 @@ pub enum Action {
     MoveServer { url: String },
 }
 
+/// The app a management server holds (`/api/v1/app/info`), or a release found on GitHub: what a TV needs to
+/// download it (`/api/v1/app/apk`) and check it.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct AppInfo {
+    pub version_code: i64,
+    pub version_name: String,
+    pub size: u64,
+    pub sha256: String,
+}
+
 /// The answer to `/api/v1/hello`: which device the token belongs to.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(default)]

@@ -354,6 +354,8 @@ impl App {
             }
             Cmd::Join => self.start_join(),
             Cmd::MoveServer => self.start_server_move(self.move_url.clone(), false),
+            Cmd::CheckUpdate => self.check_for_update(),
+            Cmd::InstallUpdate => self.install_offered_update(),
             Cmd::ScrobSignIn => self.scrob_sign_in(),
             Cmd::ScrobTest => self.scrob_test(),
             Cmd::ScrobSignOut => {

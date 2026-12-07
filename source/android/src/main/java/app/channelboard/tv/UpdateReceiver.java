@@ -28,8 +28,31 @@ public class UpdateReceiver extends BroadcastReceiver {
     private static final String TAG = "Tivicraft";
     static final String ACTION_RESULT = "app.channelboard.tv.UPDATE_RESULT";
 
-    /** The last thing that went wrong with an update, for the management server to see. Empty when nothing did. */
-    static volatile String lastProblem = "";
+    /**
+     * The last thing that went wrong with an update, for the management server and Settings > About to show. Empty
+     * when nothing did. Kept in the app's preferences, so it survives the app being closed before it's reported.
+     */
+    private static final String PROBLEM = "update_problem";
+
+    private static final String PROBLEM_VERSION = "update_problem_version";
+
+    /** The problem, unless the app has been updated since it was noted. */
+    static String problem(Context context) {
+        android.content.SharedPreferences prefs = context.getSharedPreferences(BootReceiver.PREFS, Context.MODE_PRIVATE);
+        String text = prefs.getString(PROBLEM, "");
+        if (!text.isEmpty() && !prefs.getString(PROBLEM_VERSION, "").equals(appVersion(context))) {
+            setProblem(context, "");
+            return "";
+        }
+        return text;
+    }
+
+    static void setProblem(Context context, String text) {
+        context.getSharedPreferences(BootReceiver.PREFS, Context.MODE_PRIVATE).edit()
+            .putString(PROBLEM, text)
+            .putString(PROBLEM_VERSION, appVersion(context))
+            .apply();
+    }
 
     /** "code|name" of the installed app. */
     static String appVersion(Context context) {
@@ -55,7 +78,7 @@ public class UpdateReceiver extends BroadcastReceiver {
      * management server. Some TVs open the whole list of apps rather than this app's own switch.
      */
     static void askToAllow(Context context) {
-        lastProblem = "Allow Tivicraft to install apps on this TV (Settings > Apps > Security & restrictions > Unknown sources), then send the update again";
+        setProblem(context, "Allow Tivicraft to install apps on this TV (Settings > Apps > Security & restrictions > Unknown sources), then try the update again");
         if (Build.VERSION.SDK_INT < 26) {
             return;
         }
@@ -93,11 +116,11 @@ public class UpdateReceiver extends BroadcastReceiver {
                 int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
                 session.commit(PendingIntent.getBroadcast(context, id, answer, flags).getIntentSender());
             }
-            lastProblem = "";
+            setProblem(context, "");
             return true;
         } catch (Exception e) {
             Log.w(TAG, "update: couldn't start the installer", e);
-            lastProblem = "Couldn't start the installer: " + e.getMessage();
+            setProblem(context, "Couldn't start the installer: " + e.getMessage());
             return false;
         }
     }
@@ -117,15 +140,15 @@ public class UpdateReceiver extends BroadcastReceiver {
                     context.startActivity(confirm);
                 } catch (Exception e) {
                     Log.w(TAG, "update: couldn't show the install screen", e);
-                    lastProblem = "Couldn't show the install screen";
+                    setProblem(context, "Couldn't show the install screen");
                 }
             }
         } else if (status != PackageInstaller.STATUS_SUCCESS) {
             String message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
             Log.w(TAG, "update: install failed, status " + status + ": " + message);
-            lastProblem = status == PackageInstaller.STATUS_FAILURE_ABORTED
-                ? "The update wasn't installed: it was cancelled on the TV"
-                : "The update wasn't installed: " + (message == null ? "error " + status : message);
+            setProblem(context, status == PackageInstaller.STATUS_FAILURE_ABORTED
+                ? "The update wasn't installed: Android's Install screen was closed without choosing Install (it starts on Cancel; press Right first)"
+                : "The update wasn't installed: " + (message == null ? "error " + status : message));
         }
     }
 }

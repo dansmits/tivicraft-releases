@@ -27,6 +27,7 @@ mod ui_subs;
 mod emoji;
 mod schema;
 mod scrob;
+mod selfupdate;
 mod ui_scrob;
 mod sync;
 mod ui_continue;

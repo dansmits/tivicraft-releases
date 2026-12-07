@@ -300,7 +300,10 @@ async function showDevicesKeepOpen(){await showDevices();for(const[id,s]of openS
 // ---------- App updates ----------
 
 const appTarget=()=>list.app?.version_code||0;
-const needsUpdate=d=>d.can_update&&appTarget()>0&&d.version_code<appTarget()&&!d.update_asked;
+// A request that hasn't installed after 10 minutes (Install not pressed, or cancelled on the TV) can be sent again.
+const RESEND_MS=600000;
+const sentRecently=d=>d.update_asked&&Date.now()-d.update_asked<RESEND_MS;
+const needsUpdate=d=>d.can_update&&appTarget()>0&&d.version_code<appTarget()&&!sentRecently(d);
 const versionText=d=>d.version_name||(d.version?"v"+d.version:"");
 function updatePill(d){
   if(d.update_asked)return el("span",{class:"pill accent"},"Updating");
@@ -308,7 +311,7 @@ function updatePill(d){
   return null;
 }
 function updateState(d){
-  if(d.update_asked){const mins=(Date.now()-d.update_asked)/60000;return mins>10?el("small",{class:"bad"},"Sent "+ago(d.update_asked)+" and not installed yet. Someone may need to press Install on the TV, or open Tivicraft there again after it updated."):el("small",{},"Sent "+ago(d.update_asked)+". The TV downloads it and Android asks to install it; someone may need to press Install with the remote.")}
+  if(d.update_asked){const mins=(Date.now()-d.update_asked)/60000;return mins>10?el("small",{class:"bad"},"Sent "+ago(d.update_asked)+" and not installed yet. If it did update, open Tivicraft there again. If not, press Send again and press Install on the TV when Android asks."):el("small",{},"Sent "+ago(d.update_asked)+". The TV downloads it and Android asks to install it; someone may need to press Install with the remote (Android's screen starts on Cancel: press Right, then OK).")}
   if(!appTarget())return el("small",{},"Upload the app above to send updates from here.");
   if(d.version_code>=appTarget())return el("small",{class:"ok"},"Up to date");
   if(d.update_problem)return el("small",{class:"bad"},d.update_problem);
@@ -318,7 +321,7 @@ function updateState(d){
 function updateRow(d){
   const can=canEdit()&&needsUpdate(d);
   return el("div",{class:"row",id:"update-"+d.id},el("div",{class:"l"},"App version: "+(d.version_name||d.version||"unknown"),updateState(d)),
-    canEdit()&&appTarget()&&d.version_code<appTarget()?el("button",{class:"primary",disabled:!can,onclick:()=>sendUpdate(d)},d.update_asked?"Sent":"Send update"):null);
+    canEdit()&&appTarget()&&d.version_code<appTarget()?el("button",{class:"primary",disabled:!can,onclick:()=>sendUpdate(d)},sentRecently(d)?"Sent":d.update_asked?"Send again":"Send update"):null);
 }
 async function sendUpdate(d){
   try{await api("POST","/admin/devices/"+d.id+"/update");toast("Sent the update to "+d.name);await refreshSummaries();const cur=detail.get(d.id);if(cur){cur.update_asked=Date.now();const ub=$("#update-"+d.id);if(ub)ub.replaceWith(updateRow(cur))}}catch(e){toast(e.message)}

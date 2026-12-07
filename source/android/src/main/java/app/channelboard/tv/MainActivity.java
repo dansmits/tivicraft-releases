@@ -804,12 +804,12 @@ public class MainActivity extends GameActivity {
 
     /** What last went wrong with an update, or "". */
     public String updateProblem() {
-        return UpdateReceiver.lastProblem;
+        return UpdateReceiver.problem(this);
     }
 
     /** Forgets the last update problem, when a new update arrives. */
     public void clearUpdateProblem() {
-        UpdateReceiver.lastProblem = "";
+        UpdateReceiver.setProblem(this, "");
     }
 
     /** Whether Android lets this app install its own updates. */

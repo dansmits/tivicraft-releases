@@ -227,6 +227,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/v1/speedtest/down", get(speed_down))
         .route("/api/v1/speedtest/up", post(speed_up))
         .route("/api/v1/app/apk", get(download_app))
+        .route("/api/v1/app/info", get(app_for_device))
         .route("/api/v1/login", post(login))
         .route("/api/v1/logout", post(logout))
         .route("/api/v1/me", get(me))
@@ -1218,6 +1219,22 @@ async fn download_app(State(s): State<Shared>, headers: HeaderMap) -> Result<Res
     Ok(([(header::CONTENT_TYPE, "application/vnd.android.package-archive".to_string()), (header::CACHE_CONTROL, "no-store".to_string())], bytes).into_response())
 }
 
+/// What app this server holds, for a TV checking for updates itself (Settings > About). 404 when there is none.
+async fn app_for_device(State(s): State<Shared>, headers: HeaderMap) -> Reply {
+    let conn = s.db.lock().unwrap();
+    authenticate(&conn, &headers)?;
+    let app = app_meta(&conn)?;
+    if app.get("version_code").and_then(Value::as_i64).is_none() {
+        return Err(fail(StatusCode::NOT_FOUND, "no app uploaded"));
+    }
+    Ok(Json(json!(AppInfo {
+        version_code: app.get("version_code").and_then(Value::as_i64).unwrap_or(0),
+        version_name: app.get("version_name").and_then(Value::as_str).unwrap_or("").to_string(),
+        size: app.get("size").and_then(Value::as_u64).unwrap_or(0),
+        sha256: app.get("sha256").and_then(Value::as_str).unwrap_or("").to_string(),
+    })))
+}
+
 /// Asks a TV to update itself to the uploaded app. Only TVs whose app can, and that run an older version.
 async fn ask_update(State(s): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> Reply {
     {
@@ -1576,6 +1593,9 @@ mod tests {
         assert_eq!(hello["device_id"], json!(id));
         let (st, _, _) = c.call("GET", "/api/v1/hello", Some(("authorization", "Bearer nope")), Value::Null).await;
         assert_eq!(st, StatusCode::UNAUTHORIZED);
+        // With no app uploaded, a TV checking for updates is told there's none here.
+        let (st, _, _) = c.call("GET", "/api/v1/app/info", Some(("authorization", &auth)), Value::Null).await;
+        assert_eq!(st, StatusCode::NOT_FOUND);
 
         let url = format!("/api/v1/admin/devices/{id}/move");
         c.call("POST", "/api/v1/sync", Some(("authorization", &auth)), json!({"status": {"name": "Den"}})).await;
@@ -1681,6 +1701,15 @@ mod tests {
         assert_eq!(reply["actions"][0]["version_code"], json!(target));
         let (_, list, _) = c.call("GET", "/api/v1/admin/devices", Some(("cookie", &admin)), Value::Null).await;
         assert!(list["devices"][0]["update_asked"].as_i64().unwrap() > 0);
+
+        // A TV checking for itself sees what the server holds; a stranger doesn't.
+        let (st, info, _) = c.call("GET", "/api/v1/app/info", Some(("authorization", &auth)), Value::Null).await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(info["version_code"], json!(target));
+        assert_eq!(info["size"], json!(apk.len()));
+        assert_eq!(info["sha256"].as_str().unwrap().len(), 64);
+        let (st, _, _) = c.call("GET", "/api/v1/app/info", None, Value::Null).await;
+        assert_eq!(st, StatusCode::UNAUTHORIZED);
 
         // The TV downloads exactly what was uploaded.
         let req = Request::builder().uri("/api/v1/app/apk").header("authorization", &auth).body(Body::empty()).unwrap();

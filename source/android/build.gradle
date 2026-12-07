@@ -5,7 +5,9 @@ plugins {
 // Every build gets a higher version code than the last: the minutes since the start of 2025. The management server
 // and the app's self-update compare these to know which build is newer. The name is when it was built, in the same
 // form as the release tags (v2026.12.06), so the version shown on a TV and on the server page matches its release.
-def buildVersionCode = (int) java.time.Duration.between(java.time.Instant.parse('2025-01-01T00:00:00Z'), java.time.Instant.now()).toMinutes()
+// -PversionCodeOverride=N builds an older-looking app, to try Settings > About > Check for updates against a release.
+def buildVersionCode = project.hasProperty('versionCodeOverride') ? (project.property('versionCodeOverride') as int)
+    : (int) java.time.Duration.between(java.time.Instant.parse('2025-01-01T00:00:00Z'), java.time.Instant.now()).toMinutes()
 def buildVersionName = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern('yyyy.MM.dd HH:mm'))
 
 android {
