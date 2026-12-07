@@ -43,6 +43,15 @@ the TV: Settings > Remote administration, enter the server address and the code.
 4. On the TV, Android asks to install it. Its screen starts on **Cancel**: press Right to choose **Install**, then
    OK. If it's cancelled the page says so; after 10 minutes the button turns into **Send again**.
 
+**Automatic updates.** With **Update TVs automatically** on (under **Tivicraft app**, administrators only), a TV
+older than the app this server holds is sent it by itself at its next sync, without pressing Send. The TV downloads
+it at once and installs it when Tivicraft is left (Home, another app, the TV going to sleep) or after 5 minutes with
+nothing playing, nothing recording and no key pressed, so it never cuts into a programme. A TV that doesn't install
+it is sent it again after 12 hours. Android 12 and later install it without asking once Tivicraft has updated itself
+once (not after an `adb install`); Android 11 and older (the Shield) can't show Android's Install screen while the
+app is in the background, so it appears the next time Tivicraft is opened: press Right, then OK. Only TVs with this
+version of the app (`auto_update` in their features) are updated this way.
+
 A TV can also look for itself: Settings > About > **Check for updates**. A TV joined to this server takes the app
 this server holds (`/api/v1/app/info`, then `/api/v1/app/apk`), so you decide which version managed TVs get; a TV
 that isn't joined, or whose server holds no app, takes GitHub's latest release. Either way the TV checks the file's

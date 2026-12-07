@@ -127,6 +127,7 @@ impl App {
                 // Only a TV can install an app; on a computer there is nothing to update this way.
                 if cfg!(target_os = "android") {
                     f.push(channelboard_proto::FEATURE_APP_UPDATE.to_string());
+                    f.push(channelboard_proto::FEATURE_AUTO_UPDATE.to_string());
                 }
                 f
             },
@@ -276,11 +277,20 @@ impl App {
                     self.toast("Your administrator cleared the parental PIN");
                     self.mark_dirty();
                 }
-                Action::UpdateApp { version_code, version_name, size, sha256 } => {
+                Action::UpdateApp { version_code, version_name, size, sha256, when_idle } => {
                     let (have, _) = crate::tv::app_version();
                     crate::tv::clear_update_problem();
                     if version_code <= have {
                         self.managed_log(format!("Already up to date ({version_name})"));
+                    } else if when_idle {
+                        // An automatic update: fetch it now, install it once nothing is going on (`auto_update_tick`).
+                        if !crate::tv::can_install_updates() {
+                            crate::tv::note_update_problem("Allow Tivicraft to install apps on this TV (Settings > Apps > Security & restrictions > Unknown sources) for automatic updates");
+                            self.managed_log("Can't take the automatic update: this app isn't allowed to install apps".into());
+                        } else if let Some(state) = self.store.managed.clone() {
+                            self.managed_log(format!("Downloading the automatic update {version_name}"));
+                            self.spawn(move || JobResult::AutoUpdateDownloaded(admin::download_update(&state, size, &sha256)));
+                        }
                     } else if !crate::tv::can_install_updates() {
                         // Without this Android stops the install after the download; ask first, and say why.
                         crate::tv::ask_install_permission();

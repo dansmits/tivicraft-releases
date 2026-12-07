@@ -71,6 +71,8 @@ public class MainActivity extends GameActivity {
 
     private FrameLayout root;
     private TrailerView trailer;
+    /** An automatic update that's downloaded and waits: it's installed when the app goes to the background. */
+    private volatile String pendingUpdate;
 
     private final ArrayList<int[]> keys = new ArrayList<>();
     private String[] typed;
@@ -140,7 +142,14 @@ public class MainActivity extends GameActivity {
 
     @Override
     protected void onStop() {
+        UpdateReceiver.foreground = false;
         nativeStopped();
+        // Home pressed, another app opened or the TV gone to sleep: nobody is watching, so install a waiting update.
+        String update = pendingUpdate;
+        if (update != null && UpdateReceiver.canInstall(this)) {
+            pendingUpdate = null;
+            UpdateReceiver.install(this, update);
+        }
         if (trailer != null) {
             trailer.close();
         }
@@ -155,6 +164,17 @@ public class MainActivity extends GameActivity {
     @Override
     protected void onStart() {
         super.onStart();
+        UpdateReceiver.foreground = true;
+        // An update installed while the app was away needs its Install screen now that it's back.
+        Intent confirm = UpdateReceiver.waitingConfirm;
+        if (confirm != null) {
+            UpdateReceiver.waitingConfirm = null;
+            try {
+                startActivity(confirm);
+            } catch (Exception e) {
+                UpdateReceiver.setProblem(this, "Couldn't show the install screen");
+            }
+        }
         for (VideoSlot slot : slots) {
             if (slot != null) {
                 slot.resume();
@@ -805,6 +825,16 @@ public class MainActivity extends GameActivity {
     /** What last went wrong with an update, or "". */
     public String updateProblem() {
         return UpdateReceiver.problem(this);
+    }
+
+    /** Keeps an automatic update to install when the app goes to the background; empty forgets it. */
+    public void setPendingUpdate(String path) {
+        pendingUpdate = path == null || path.isEmpty() ? null : path;
+    }
+
+    /** Notes why an update can't be taken (see UpdateReceiver.problem). */
+    public void noteUpdateProblem(String text) {
+        UpdateReceiver.setProblem(this, text);
     }
 
     /** Forgets the last update problem, when a new update arrives. */

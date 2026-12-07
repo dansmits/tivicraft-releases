@@ -28,6 +28,15 @@ public class UpdateReceiver extends BroadcastReceiver {
     private static final String TAG = "Tivicraft";
     static final String ACTION_RESULT = "app.channelboard.tv.UPDATE_RESULT";
 
+    /** Whether the app is on screen. Android 10 and later don't let an app open a screen from the background. */
+    static volatile boolean foreground;
+    /**
+     * Android's Install screen for an update installed while the app was in the background (an automatic update
+     * when the app was left): shown the next time the app comes back. Not needed on Android 12 and later once the
+     * app installed itself, where no screen is shown at all.
+     */
+    static volatile Intent waitingConfirm;
+
     /**
      * The last thing that went wrong with an update, for the management server and Settings > About to show. Empty
      * when nothing did. Kept in the app's preferences, so it survives the app being closed before it's reported.
@@ -136,6 +145,10 @@ public class UpdateReceiver extends BroadcastReceiver {
             Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
             if (confirm != null) {
                 confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (!foreground) {
+                    waitingConfirm = confirm;
+                    return;
+                }
                 try {
                     context.startActivity(confirm);
                 } catch (Exception e) {

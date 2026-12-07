@@ -159,6 +159,8 @@ pub fn build_state(db_path: &str, admin_user: &str, admin_password: Option<&str>
     add_column(&conn, "devices", "speed_asked", "INTEGER NOT NULL DEFAULT 0")?;
     add_column(&conn, "devices", "update_asked", "INTEGER NOT NULL DEFAULT 0")?;
     add_column(&conn, "devices", "update_target", "INTEGER NOT NULL DEFAULT 0")?;
+    // When automatic updates last sent this TV the app, so a TV that keeps not installing it isn't asked at every sync.
+    add_column(&conn, "devices", "auto_tried", "INTEGER NOT NULL DEFAULT 0")?;
     // Sessions from before accounts belong to nobody.
     conn.execute("DELETE FROM sessions WHERE user_id IS NULL", []).map_err(|e| e.to_string())?;
 
@@ -242,6 +244,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/v1/admin/devices/:id/move", post(ask_move))
         .route("/api/v1/admin/app", get(app_info).post(upload_app).delete(withdraw_app))
         .route("/api/v1/admin/app/release", get(release_info))
+        .route("/api/v1/admin/app/auto", post(set_auto_update))
         .route("/api/v1/admin/app/release/check", post(check_release))
         .route("/api/v1/admin/app/release/install", post(install_release))
         .route("/api/v1/admin/households", post(new_household))
@@ -434,7 +437,10 @@ async fn sync(State(s): State<Shared>, peer: Peer, headers: HeaderMap, Json(req)
         let need_schema = !req.schema_hash.is_empty()
             && conn.query_row("SELECT 1 FROM schemas WHERE hash = ?1", [&req.schema_hash], |_| Ok(())).optional().map_err(internal)?.is_none();
         let actions_text: String = conn.query_row("SELECT actions FROM devices WHERE id = ?1", [&dev.id], |r| r.get(0)).map_err(internal)?;
-        let actions: Vec<Action> = serde_json::from_str(&actions_text).unwrap_or_default();
+        let mut actions: Vec<Action> = serde_json::from_str(&actions_text).unwrap_or_default();
+        if let Some(update) = auto_update_for(&conn, &dev.id, &req.status, &actions, now)? {
+            actions.push(update);
+        }
         if !actions.is_empty() {
             conn.execute("UPDATE devices SET actions = '[]' WHERE id = ?1", [&dev.id]).map_err(internal)?;
         }
@@ -800,7 +806,7 @@ async fn list_devices(State(s): State<Shared>, headers: HeaderMap) -> Reply {
     let user = require(&conn, &headers, Role::Viewer)?;
     let mut stmt = conn.prepare(&format!("SELECT {DEVICE_COLUMNS} FROM devices ORDER BY CASE WHEN label = '' THEN name ELSE label END COLLATE NOCASE")).map_err(internal)?;
     let devices: Vec<Value> = stmt.query_map([], device_json).map_err(internal)?.filter_map(Result::ok).collect();
-    Ok(Json(json!({"devices": devices, "households": households(&conn)?, "org": s.org, "role": role_name(user.role), "app": app_meta(&conn)?})))
+    Ok(Json(json!({"devices": devices, "households": households(&conn)?, "org": s.org, "role": role_name(user.role), "app": app_meta(&conn)?, "auto_update": auto_update_on(&conn)?})))
 }
 
 async fn get_device(State(s): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> Reply {
@@ -1056,6 +1062,55 @@ async fn ask_move(State(s): State<Shared>, headers: HeaderMap, Path(id): Path<St
     Ok(Json(json!({"ok": true, "url": url})))
 }
 
+// --- Automatic updates ---
+
+/// How long automatic updates wait before sending a TV the app again when it didn't install it.
+const AUTO_RETRY_MS: i64 = 12 * 3600 * 1000;
+
+fn auto_update_on(conn: &Connection) -> Result<bool, (StatusCode, String)> {
+    let v: Option<String> = conn.query_row("SELECT v FROM meta WHERE k = 'auto_update'", [], |r| r.get(0)).optional().map_err(internal)?;
+    Ok(v.as_deref() == Some("1"))
+}
+
+/// With automatic updates on, a TV older than the app this server holds is sent it, to install once idle. Only TVs
+/// whose app can wait for that, at most every 12 hours, and not when it's already being sent one.
+fn auto_update_for(conn: &Connection, id: &str, status: &Status, queued: &[Action], now: i64) -> Result<Option<Action>, (StatusCode, String)> {
+    let can = |f: &str| status.features.iter().any(|x| x == f);
+    if !auto_update_on(conn)? || !can(FEATURE_APP_UPDATE) || !can(FEATURE_AUTO_UPDATE) || queued.iter().any(|a| matches!(a, Action::UpdateApp { .. })) {
+        return Ok(None);
+    }
+    let app = app_meta(conn)?;
+    let Some(target) = app.get("version_code").and_then(Value::as_i64) else { return Ok(None) };
+    if status.version_code <= 0 || status.version_code >= target {
+        return Ok(None);
+    }
+    let (tried, asked, asked_for): (i64, i64, i64) =
+        conn.query_row("SELECT auto_tried, update_asked, update_target FROM devices WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(internal)?;
+    if now - tried < AUTO_RETRY_MS || (asked_for == target && now - asked < AUTO_RETRY_MS) {
+        return Ok(None);
+    }
+    conn.execute("UPDATE devices SET auto_tried = ?2, update_asked = ?2, update_target = ?3 WHERE id = ?1", params![id, now, target]).map_err(internal)?;
+    Ok(Some(Action::UpdateApp {
+        version_code: target,
+        version_name: app.get("version_name").and_then(Value::as_str).unwrap_or("").to_string(),
+        size: app.get("size").and_then(Value::as_u64).unwrap_or(0),
+        sha256: app.get("sha256").and_then(Value::as_str).unwrap_or("").to_string(),
+        when_idle: true,
+    }))
+}
+
+/// Turns automatic updates on or off. Administrators only.
+async fn set_auto_update(State(s): State<Shared>, headers: HeaderMap, Json(body): Json<Value>) -> Reply {
+    let on = body.get("on").and_then(Value::as_bool).ok_or_else(|| fail(StatusCode::BAD_REQUEST, "say on or off"))?;
+    {
+        let conn = s.db.lock().unwrap();
+        let me = require(&conn, &headers, Role::Admin)?;
+        conn.execute("INSERT OR REPLACE INTO meta (k, v) VALUES ('auto_update', ?1)", [if on { "1" } else { "0" }]).map_err(internal)?;
+        log_line(&conn, &format!("{} turned automatic updates {}", me.username, if on { "on" } else { "off" }));
+    }
+    Ok(Json(json!({"ok": true, "on": on})))
+}
+
 // --- App updates: the administrator uploads the app, and TVs are asked to install it ---
 
 /// What the server knows about the uploaded app, or null when there is none.
@@ -1255,6 +1310,7 @@ async fn ask_update(State(s): State<Shared>, headers: HeaderMap, Path(id): Path<
             version_name: app.get("version_name").and_then(Value::as_str).unwrap_or("").to_string(),
             size: app.get("size").and_then(Value::as_u64).unwrap_or(0),
             sha256: app.get("sha256").and_then(Value::as_str).unwrap_or("").to_string(),
+            when_idle: false,
         };
         queue_action(&conn, &id, action)?;
         conn.execute("UPDATE devices SET update_asked = ?2, update_target = ?3 WHERE id = ?1", params![id, now_ms(), target]).map_err(internal)?;
@@ -1627,6 +1683,52 @@ mod tests {
         let (_, list, _) = c.call("GET", "/api/v1/admin/devices", Some(("cookie", &cookie)), Value::Null).await;
         assert_eq!(list["devices"][0]["can_move"], json!(true));
         assert_eq!(list["devices"][0]["move_problem"], json!("that server doesn't know this TV"));
+    }
+
+    #[tokio::test]
+    async fn automatic_updates_reach_tvs_that_can_wait_and_not_too_often() {
+        let (c, state) = setup();
+        let (_, auth) = join(&c, &state).await;
+        let admin = admin_cookie(&c).await;
+        {
+            let conn = state.db.lock().unwrap();
+            conn.execute("INSERT OR REPLACE INTO meta (k, v) VALUES ('app', ?1)", [json!({"version_code": 500, "version_name": "new", "size": 10, "sha256": "ab"}).to_string()]).unwrap();
+        }
+        let sync = |status: Value| c.call("POST", "/api/v1/sync", Some(("authorization", &auth)), json!({"status": status}));
+        let ready = json!({"name": "Den", "version_code": 400, "features": ["app_update", "auto_update"]});
+        // Off by default.
+        let (_, reply, _) = sync(ready.clone()).await;
+        assert_eq!(reply["actions"], json!([]));
+        // Only the administrator turns it on.
+        c.call("POST", "/api/v1/admin/users", Some(("cookie", &admin)), json!({"username": "helper", "password": "helper-pass", "role": "manager"})).await;
+        let helper = cookie_for(&c, "helper", "helper-pass").await;
+        let (st, _, _) = c.call("POST", "/api/v1/admin/app/auto", Some(("cookie", &helper)), json!({"on": true})).await;
+        assert_eq!(st, StatusCode::FORBIDDEN);
+        let (st, _, _) = c.call("POST", "/api/v1/admin/app/auto", Some(("cookie", &admin)), json!({"on": true})).await;
+        assert_eq!(st, StatusCode::OK);
+        let (_, list, _) = c.call("GET", "/api/v1/admin/devices", Some(("cookie", &helper)), Value::Null).await;
+        assert_eq!(list["auto_update"], json!(true));
+        // A TV whose app can't wait for an idle moment isn't sent it.
+        let (_, reply, _) = sync(json!({"name": "Den", "version_code": 400, "features": ["app_update"]})).await;
+        assert_eq!(reply["actions"], json!([]));
+        // One that can is sent it once, to install when idle.
+        let (_, reply, _) = sync(ready.clone()).await;
+        assert_eq!(reply["actions"][0]["do"], json!("update_app"));
+        assert_eq!(reply["actions"][0]["when_idle"], json!(true));
+        assert_eq!(reply["actions"][0]["version_code"], json!(500));
+        // Not again at the next sync, even after it reports it didn't install.
+        let (_, reply, _) = sync(json!({"name": "Den", "version_code": 400, "features": ["app_update", "auto_update"], "update_problem": "cancelled"})).await;
+        assert_eq!(reply["actions"], json!([]));
+        // Up to date: nothing.
+        {
+            let conn = state.db.lock().unwrap();
+            conn.execute("UPDATE devices SET auto_tried = 0, update_asked = 0", []).unwrap();
+        }
+        let (_, reply, _) = sync(json!({"name": "Den", "version_code": 500, "features": ["app_update", "auto_update"]})).await;
+        assert_eq!(reply["actions"], json!([]));
+        // After 12 hours an older TV is tried again.
+        let (_, reply, _) = sync(ready).await;
+        assert_eq!(reply["actions"][0]["when_idle"], json!(true));
     }
 
     #[tokio::test]

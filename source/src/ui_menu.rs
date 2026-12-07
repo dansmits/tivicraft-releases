@@ -711,6 +711,12 @@ impl App {
                     if !self.update_problem_seen.is_empty() {
                         rows.push(note(self.update_problem_seen.clone()));
                     }
+                    if self.store.managed.is_none() {
+                        rows.push(self.toggle("Install updates automatically", "auto_update"));
+                        rows.push(note("Looks for a new release once a day, and installs it when you leave Tivicraft or the TV goes to sleep, or after 5 minutes with nothing playing. Android 12 and later install it without asking once Tivicraft has updated itself once; older Android asks you to press Install."));
+                    } else {
+                        rows.push(note("Automatic updates for this TV are set on your management server's page."));
+                    }
                 }
                 rows.extend([
                     info("License", format!("{} is free software under the GNU GPL version 3", crate::util::APP_NAME)),

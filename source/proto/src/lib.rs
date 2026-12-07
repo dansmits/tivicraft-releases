@@ -138,6 +138,9 @@ pub struct Status {
 pub const FEATURE_SPEED_TEST: &str = "speed_test";
 /// The app can download a newer copy of itself from the server and ask Android to install it.
 pub const FEATURE_APP_UPDATE: &str = "app_update";
+/// The app can take an update "when idle": it downloads it, and installs it only once nothing has played and no key
+/// has been pressed for a while, so an automatic update never cuts into a programme.
+pub const FEATURE_AUTO_UPDATE: &str = "auto_update";
 /// The app can be told a new address for its management server, and checks it before using it.
 pub const FEATURE_MOVE_SERVER: &str = "move_server";
 /// The only app the server hands out as an update.
@@ -176,7 +179,16 @@ pub enum Action {
     /// Download the app the server holds (`/api/v1/app/apk`) and ask Android to install it. The TV checks the size,
     /// the SHA-256 and that the version is newer than its own; Android checks it's signed with the same key. Only
     /// sent to devices that list [`FEATURE_APP_UPDATE`].
-    UpdateApp { version_code: i64, version_name: String, size: u64, sha256: String },
+    UpdateApp {
+        version_code: i64,
+        version_name: String,
+        size: u64,
+        sha256: String,
+        /// Sent by the server's automatic updates: install once the TV is idle rather than straight away. Only
+        /// sent to devices that list [`FEATURE_AUTO_UPDATE`]; older apps ignore it.
+        #[serde(default, skip_serializing_if = "is_false")]
+        when_idle: bool,
+    },
     /// Use this address for the management server from now on, keeping the device id and token. The TV first asks
     /// the new address who it is (`/api/v1/hello`) and moves only if that server knows it by the same id, so a
     /// mistyped address or a server without this one's data can't strand it. Only sent to devices that list
@@ -193,6 +205,10 @@ pub struct AppInfo {
     pub version_name: String,
     pub size: u64,
     pub sha256: String,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 /// The answer to `/api/v1/hello`: which device the token belongs to.

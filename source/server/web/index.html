@@ -340,6 +340,9 @@ function appCard(){
   const parts=[el("h2",{},"Tivicraft app"),info];
   if(a)parts.push(el("p",{class:"dim"},behind?`${behind} TV${behind===1?" is":"s are"} on an older version.`:"Every TV is on this version or newer."));
   if(isAdmin()){const rel=el("div",{});parts.push(rel);drawRelease(rel)}
+  // Automatic updates: TVs fetch the app above by themselves and install it once nothing is playing.
+  const auto=el("button",{class:"sw"+(list.auto_update?" on":""),disabled:!isAdmin(),onclick:async()=>{try{const r=await api("POST","/admin/app/auto",{on:!list.auto_update});list.auto_update=r.on;auto.classList.toggle("on",r.on);toast(r.on?"TVs will update by themselves":"Automatic updates are off")}catch(e){toast(e.message)}}});
+  parts.push(el("div",{class:"row"},el("div",{class:"l"},"Update TVs automatically",el("small",{},"When this server holds a newer app, each TV fetches it by itself and installs it when Tivicraft is left or the TV goes to sleep (or after 5 minutes with nothing playing), trying again after 12 hours if it isn't installed. Android 12 and later install it without asking once Tivicraft has updated itself once; Android 11 and older (the Shield) still show Install. TVs need this version of the app.")),auto));
   const tools=el("div",{class:"toolbar"});
   if(isAdmin()){
     const file=el("input",{type:"file",accept:".apk,application/vnd.android.package-archive",style:"width:auto"});

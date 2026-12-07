@@ -20,6 +20,10 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("epg_status", ""),
     ("subs_addon_seeded", "0"),
     ("cinemeta_seeded", "0"),
+    // Settings > About, on a TV not joined to a management server: install new releases by itself, and when it
+    // last looked (seconds since 1970).
+    ("auto_update", "0"),
+    ("auto_update_checked", "0"),
     // Watch sync
     ("scrob_url", ""),
     ("scrob_key", ""),

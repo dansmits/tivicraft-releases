@@ -8,7 +8,8 @@ use crate::util;
 use channelboard_proto::{Schema, SchemaRow};
 
 /// Settings that are state, not choices, and are never synced.
-pub const INTERNAL: &[&str] = &["epg_last", "epg_status", "subs_addon_seeded", "cinemeta_seeded", "restore"];
+/// Settings kept on the TV only. `auto_update` is for TVs that aren't managed; managed ones follow the server's switch.
+pub const INTERNAL: &[&str] = &["epg_last", "epg_status", "subs_addon_seeded", "cinemeta_seeded", "restore", "auto_update", "auto_update_checked"];
 
 const START: [MenuPage; 9] = [
     MenuPage::General,

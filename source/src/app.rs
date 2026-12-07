@@ -150,6 +150,9 @@ pub enum JobResult {
     ServerChecked { url: String, result: Result<String, String>, asked_by_server: bool },
     /// Settings > About's check for a newer version.
     UpdateChecked(Result<crate::selfupdate::Offer, String>),
+    /// Automatic updates: a newer version found (TVs not managed), and one downloaded to install once idle.
+    AutoUpdateChecked(Result<crate::selfupdate::Offer, String>),
+    AutoUpdateDownloaded(Result<String, String>),
     DebridTest(Result<String, String>),
     RecordingDone { id: String, result: Result<(), String> },
 }
@@ -486,6 +489,11 @@ pub struct App {
     /// change is sent to the management server straight away.
     pub update_problem_seen: String,
     pub update_problem_polled: i64,
+    /// An automatic update that's downloaded and waits for an idle moment to install, and when a key was last
+    /// pressed (seconds since 1970).
+    pub pending_install: Option<String>,
+    pub last_input_ts: i64,
+    pub auto_update_polled: i64,
     pub message_seen: String,
     pub message_shown: bool,
     /// Reminders that are due, shown one at a time in the reminder popup; when the first was put up; and its button.
@@ -811,6 +819,9 @@ impl App {
             update_busy: false,
             update_problem_seen: String::new(),
             update_problem_polled: 0,
+            pending_install: None,
+            last_input_ts: util::now_ts(),
+            auto_update_polled: util::now_ts(),
             message_seen: String::new(),
             message_shown: false,
             reminder_due: Vec::new(),
@@ -2002,6 +2013,34 @@ impl App {
         self.spawn(move || JobResult::UpdateDownloaded(crate::selfupdate::download(&offer, managed.as_ref())));
     }
 
+    /// Automatic updates. A TV not joined to a management server, with Settings > About > Install updates
+    /// automatically on, looks for a newer release half a minute after starting and then once a day. Either way, a
+    /// downloaded update waits, because installing closes the app: Android's side installs it when the app goes to
+    /// the background (Home, another app, the TV asleep), and this installs it once nothing has played, nothing is
+    /// recording and no key has been pressed for 5 minutes.
+    fn auto_update_tick(&mut self, now: i64) {
+        if !tv::INSIDE || now - self.auto_update_polled < 30 {
+            return;
+        }
+        self.auto_update_polled = now;
+        if let Some(path) = self.pending_install.clone() {
+            let idle = !self.video_open && self.od_playing.is_none() && self.active_recordings.is_empty() && now - self.last_input_ts >= 300;
+            if idle {
+                self.pending_install = None;
+                tv::set_pending_update("");
+                if tv::install_update(&path) {
+                    self.managed_log("Installing the automatic update".into());
+                }
+            }
+            return;
+        }
+        let checked: i64 = self.opt("auto_update_checked").parse().unwrap_or(0);
+        if self.store.managed.is_none() && self.flag("auto_update") && !self.offline && !self.update_busy && now - checked >= 24 * 3600 {
+            self.set_opt("auto_update_checked", &now.to_string());
+            self.spawn(move || JobResult::AutoUpdateChecked(crate::selfupdate::check(None)));
+        }
+    }
+
     /// Notices, every few seconds, when an update fails to install (or that problem clears), and tells the
     /// management server at once instead of at the next heartbeat.
     fn update_problem_tick(&mut self, now: i64) {
@@ -2379,6 +2418,28 @@ impl App {
             }
             JobResult::Left => {}
             JobResult::ServerChecked { url, result, asked_by_server } => self.server_checked(url, result, asked_by_server),
+            JobResult::AutoUpdateChecked(result) => match result {
+                Ok(offer) if offer.info.version_code > tv::app_version().0 && tv::can_install_updates() => {
+                    let managed = self.store.managed.clone();
+                    self.spawn(move || JobResult::AutoUpdateDownloaded(crate::selfupdate::download(&offer, managed.as_ref())));
+                }
+                Ok(offer) if offer.info.version_code > tv::app_version().0 => {
+                    tv::note_update_problem("Allow Tivicraft to install apps on this TV (Settings > Apps > Security & restrictions > Unknown sources) for automatic updates");
+                }
+                Ok(_) => {}
+                Err(e) => eprintln!("channelboard: automatic update check: {e}"),
+            },
+            JobResult::AutoUpdateDownloaded(result) => match result {
+                Ok(path) => {
+                    self.managed_log("The automatic update is ready; it installs when Tivicraft is closed or left, or after 5 minutes with nothing playing".into());
+                    tv::set_pending_update(&path);
+                    self.pending_install = Some(path);
+                }
+                Err(e) => {
+                    self.managed_log(format!("Couldn't download the automatic update: {e}"));
+                    tv::note_update_problem(&format!("The automatic update couldn't be downloaded: {e}"));
+                }
+            },
             JobResult::UpdateChecked(result) => {
                 self.update_busy = false;
                 match result {
@@ -2471,6 +2532,7 @@ impl App {
         self.reminders_tick(now);
 
         self.update_problem_tick(now);
+        self.auto_update_tick(now);
         self.sync_tick(now);
 
         if let Some((key, at)) = self.pending_history.clone() {
@@ -2819,6 +2881,7 @@ impl eframe::App for App {
         tv::poll_input(raw_input);
         if raw_input.events.iter().any(|e| matches!(e, egui::Event::Key { .. })) {
             self.last_key_time = raw_input.time.unwrap_or(self.last_key_time);
+            self.last_input_ts = util::now_ts();
         }
         if let Some(back) = self.press_tab.take() {
             raw_input.events.push(egui::Event::Key {

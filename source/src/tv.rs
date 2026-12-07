@@ -575,6 +575,24 @@ mod imp {
     }
 
     /// Forgets the last update problem.
+    /// Hands Android's side an automatic update to install when the app goes to the background ("" forgets it).
+    pub fn set_pending_update(path: &str) {
+        let _ = with_activity(|env, activity| {
+            let path = env.new_string(path)?;
+            env.call_method(activity, "setPendingUpdate", "(Ljava/lang/String;)V", &[JValue::Object(&path)])?;
+            Ok(())
+        });
+    }
+
+    /// Notes why an update can't be taken, as the installer's own problems are, for About and the server.
+    pub fn note_update_problem(text: &str) {
+        let _ = with_activity(|env, activity| {
+            let text = env.new_string(text)?;
+            env.call_method(activity, "noteUpdateProblem", "(Ljava/lang/String;)V", &[JValue::Object(&text)])?;
+            Ok(())
+        });
+    }
+
     pub fn clear_update_problem() {
         let _ = with_activity(|env, activity| {
             env.call_method(activity, "clearUpdateProblem", "()V", &[])?;
@@ -646,6 +664,8 @@ mod imp {
         String::new()
     }
     pub fn clear_update_problem() {}
+    pub fn note_update_problem(_text: &str) {}
+    pub fn set_pending_update(_path: &str) {}
     pub fn can_install_updates() -> bool {
         false
     }
