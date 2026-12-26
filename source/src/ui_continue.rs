@@ -1,8 +1,8 @@
 //! Continue watching: the first row of On-Demand. A movie or episode stopped part way shows how much is
 //! left and resumes where it stopped; a finished episode is replaced by the next one, ready to start.
 //!
-//! While an On-Demand title plays, its place is saved every 10 seconds. Under a minute in doesn't count as
-//! started; past 92% (or the end) counts as finished. Only the latest 20 titles are kept, newest first.
+//! While an On-Demand title plays, its place is saved every 10 seconds, and again when the player is left.
+//! Under 10 seconds in doesn't count as started; past 92% (or the end) counts as finished. Only the latest 20 titles are kept, newest first.
 
 use crate::app::*;
 use crate::model::*;
@@ -10,11 +10,11 @@ use crate::theme::{self, Theme};
 use crate::tv::{self, VideoState};
 use crate::ui_guide::{placeholder_tile, truncate};
 use crate::ui_ondemand::{rounded_picture, vfade};
-use crate::ui_vodplayer::NextEpisode;
+use crate::ui_vodplayer::{NextEpisode, OdPlaying};
 use crate::util;
 use egui::{Align2, Color32, FontId, Pos2, Rect, Rounding};
 
-const STARTED_MS: i64 = 60_000;
+const STARTED_MS: i64 = 10_000;
 const FINISHED: f64 = 0.92;
 const SAVE_EVERY: f64 = 10.0;
 const KEEP: usize = 20;
@@ -43,11 +43,35 @@ impl App {
             return;
         }
         self.od_track_at = now;
+        let near_end = self.od_save(&playing, status);
+        // Settings > Other > VOD > Autoplay next episode: an episode that played to its end moves on to the next.
+        if ended && near_end && playing.item.kind == VodKind::Show && self.flag("vod_autoplay_next") && self.od_autoplayed != playing.video {
+            self.od_autoplayed = playing.video.clone();
+            self.vp_play_next();
+        }
+    }
+
+    /// Saves the place of what On-Demand is playing as the player is left, so Back never loses it.
+    pub fn od_save_on_leave(&mut self) {
+        let Some(playing) = self.od_now() else { return };
+        // A resumed title that never got to its place yet keeps the place it had.
+        if self.pending_seek.is_some() {
+            return;
+        }
+        let status = tv::status(self.audio_slot);
+        if status.duration_ms > 0 {
+            self.od_save(&playing, &status);
+        }
+    }
+
+    /// Records the place in Continue watching, or marks the title watched. True when it ended near its end.
+    fn od_save(&mut self, playing: &OdPlaying, status: &tv::VideoStatus) -> bool {
+        let ended = status.state == VideoState::Ended;
         // A stream that drops part way also "ends", so only the place it got to counts, not the end.
         let near_end = status.position_ms >= status.duration_ms - 15_000;
         let position = if ended && near_end { status.duration_ms } else { status.position_ms };
         if position < STARTED_MS {
-            return;
+            return false;
         }
         let stamp = util::now_ts();
         if is_finished(position, status.duration_ms) {
@@ -82,11 +106,7 @@ impl App {
         self.store.continue_watching.sort_by(|a, b| b.updated.cmp(&a.updated));
         self.store.continue_watching.truncate(KEEP);
         self.store_dirty = true;
-        // Settings > Other > VOD > Autoplay next episode: an episode that played to its end moves on to the next.
-        if ended && near_end && playing.item.kind == VodKind::Show && self.flag("vod_autoplay_next") && self.od_autoplayed != playing.video {
-            self.od_autoplayed = playing.video.clone();
-            self.vp_play_next();
-        }
+        ended && near_end
     }
 
     /// Opens a Continue watching card: resumes at its place, or finds the sources of the next episode.
