@@ -3035,6 +3035,7 @@ impl App {
     /// Back from the full-screen player: a channel carries on in the guide's or the Sports hub's picture;
     /// anything else stops.
     pub fn leave_player(&mut self) {
+        self.od_save_on_leave();
         let to = if self.player_return == Screen::Player { Screen::Guide } else { self.player_return };
         let keeps = match to {
             Screen::Guide | Screen::Sports => self.flag("preview_on"),
