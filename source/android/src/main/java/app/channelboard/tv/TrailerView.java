@@ -7,12 +7,15 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -74,7 +77,8 @@ final class TrailerView {
         settings.setMediaPlaybackRequiresUserGesture(false);
         web.setBackgroundColor(Color.BLACK);
         web.setFocusable(false);
-        web.addJavascriptInterface(new Bridge(), "Tivicraft");
+        web.setWebViewClient(new Client());
+        web.addJavascriptInterface(new Bridge(web), "Tivicraft");
 
         frame = new FrameLayout(activity);
         frame.setBackgroundColor(Color.BLACK);
@@ -186,31 +190,72 @@ final class TrailerView {
     private void openApp(String id) {
         try {
             activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:" + id)));
-        } catch (ActivityNotFoundException e) {
+        } catch (ActivityNotFoundException | SecurityException e) {
             try {
                 activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=" + id)));
-            } catch (ActivityNotFoundException e2) {
+            } catch (ActivityNotFoundException | SecurityException e2) {
                 Toast.makeText(activity, "This TV has nothing that can play YouTube trailers.", Toast.LENGTH_LONG).show();
             }
         }
     }
 
+    /**
+     * The page runs in a process of its own, which can crash or be ended by Android when memory is short. Unless
+     * that's handled here, Android ends the whole app with it.
+     */
+    private final class Client extends WebViewClient {
+        @Override
+        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            Log.w("Tivicraft", "The trailer's web page " + (detail.didCrash() ? "crashed" : "was ended to free memory"));
+            // A web view whose process is gone can only be taken off the screen and destroyed.
+            boolean current = view == web;
+            if (current) {
+                web = null;
+            }
+            if (view.getParent() instanceof ViewGroup) {
+                ((ViewGroup) view.getParent()).removeView(view);
+            }
+            view.destroy();
+            if (current) {
+                String id = videoId;
+                close();
+                openApp(id);
+            }
+            return true;
+        }
+    }
+
     /** Called by the player page, on the web view's own thread. */
     private final class Bridge {
+        /** The web view this page is in: a late call from one that's already closed is ignored. */
+        private final WebView from;
+
+        Bridge(WebView from) {
+            this.from = from;
+        }
+
+        private void onUi(Runnable action) {
+            ui.post(() -> {
+                if (from == web) {
+                    action.run();
+                }
+            });
+        }
+
         @JavascriptInterface
         public void ready() {
-            ui.post(() -> ready = true);
+            onUi(() -> ready = true);
         }
 
         @JavascriptInterface
         public void ended() {
-            ui.post(TrailerView.this::close);
+            onUi(TrailerView.this::close);
         }
 
         /** YouTube's error codes: 101, 150 and 153 mean this video can't be played embedded. */
         @JavascriptInterface
         public void error(int code) {
-            ui.post(() -> {
+            onUi(() -> {
                 String id = videoId;
                 close();
                 if (code == 101 || code == 150 || code == 153) {

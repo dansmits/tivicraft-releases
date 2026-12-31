@@ -917,9 +917,12 @@ fn apply_admin_change(conn: &Connection, device: &str, key: &str, value: Option<
                 Some(o) => *v = o,
                 None => return Ok(false),
             }
-        } else if key.starts_with("pl:") && v.get("password").and_then(Value::as_str) == Some("set") {
-            let old_pw = old.as_ref().and_then(|o| o.get("password")).cloned().unwrap_or(Value::String(String::new()));
-            v["password"] = old_pw;
+        } else if key.starts_with("pl:") {
+            for path in ["/password".to_string(), format!("/options/{STALKER_PASSWORD}")] {
+                if let Some(secret) = v.pointer_mut(&path).filter(|s| s.as_str() == Some("set")) {
+                    *secret = old.as_ref().and_then(|o| o.pointer(&path)).cloned().unwrap_or(Value::String(String::new()));
+                }
+            }
         }
     }
     let at = now_ms();
@@ -1465,6 +1468,42 @@ mod tests {
         let (_, reply, _) = c.call("POST", "/api/v1/sync", Some(("authorization", &auth)), json!({"revision": 0, "changes": {}})).await;
         assert_eq!(reply["changes"]["x:debrid_key"]["value"], json!("SECRETKEY"));
         assert_eq!(reply["changes"]["s:theme"]["value"], json!("Dark"));
+    }
+
+    #[tokio::test]
+    async fn a_playlist_of_any_type_reaches_the_tv_and_keeps_its_passwords_hidden() {
+        let (c, state) = setup();
+        let (id, auth) = join(&c, &state).await;
+        let cookie = admin_cookie(&c).await;
+        let patch = format!("/api/v1/admin/devices/{id}/config");
+        let sent = json!({
+            "pl:a": {"name": "A", "kind": "xtream", "url": "http://a.example", "username": "u", "password": "HIDDEN1"},
+            "pl:b": {"name": "B", "kind": "stalker", "portal": "http://b.example/c", "mac": "00:1A:79:00:00:01", "password": "", "options": {"stalker_user": "u", "stalker_pass": "HIDDEN2"}},
+            "pl:c": {"name": "C", "kind": "dispatcharr", "url": "http://c.example:9191", "username": "", "password": "HIDDEN3", "options": {"profile": "Den"}}
+        });
+        let (st, _, _) = c.call("PATCH", &patch, Some(("cookie", &cookie)), json!({"changes": sent})).await;
+        assert_eq!(st, StatusCode::OK);
+        let (_, reply, _) = c.call("POST", "/api/v1/sync", Some(("authorization", &auth)), json!({"revision": 0, "changes": {}})).await;
+        for key in ["pl:a", "pl:b", "pl:c"] {
+            assert_eq!(reply["changes"][key]["value"], sent[key]);
+        }
+        let (_, detail, _) = c.call("GET", &format!("/api/v1/admin/devices/{id}"), Some(("cookie", &cookie)), Value::Null).await;
+        assert!(!detail.to_string().contains("HIDDEN"));
+
+        // Saving what the page was shown, with a new name, keeps every stored password.
+        let mut changes = serde_json::Map::new();
+        for key in ["pl:a", "pl:b", "pl:c"] {
+            let mut v = detail["config"][key]["value"].clone();
+            v["name"] = json!("New");
+            changes.insert(key.into(), v);
+        }
+        c.call("PATCH", &patch, Some(("cookie", &cookie)), json!({"changes": changes})).await;
+        let (_, reply, _) = c.call("POST", "/api/v1/sync", Some(("authorization", &auth)), json!({"revision": 0, "changes": {}})).await;
+        for key in ["pl:a", "pl:b", "pl:c"] {
+            let mut want = sent[key].clone();
+            want["name"] = json!("New");
+            assert_eq!(reply["changes"][key]["value"], want);
+        }
     }
 
     #[tokio::test]

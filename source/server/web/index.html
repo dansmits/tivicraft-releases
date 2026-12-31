@@ -463,27 +463,94 @@ function addons(d){
     dis?null:el("button",{class:"danger",onclick:()=>change(d,{["ad:"+k]:null})},"Remove"))),
     dis?null:el("div",{class:"row"},input,el("button",{class:"primary",onclick:()=>{let u=input.value.trim();if(!u)return;if(!u.endsWith("manifest.json"))u=u.replace(/\/$/,"")+"/manifest.json";change(d,{["ad:"+u]:{enabled:true}})}},"Add")));
 }
+// The playlist types, as the TV's "Playlist type" step lists them. A field is [name, label, needed]; "o:" ones are
+// kept in the playlist's options, under the names the app uses.
+const KINDS={
+  m3u:{label:"M3U playlist",fields:[["url","Playlist address",true]]},
+  xtream:{label:"Xtream Codes",fields:[["url","Server address",true],["username","Username",true],["password","Password"]]},
+  stalker:{label:"Stalker Portal",fields:[["portal","Server address",true],["mac","MAC address (00:1A:79:…)",true],["o:stalker_user","Username (optional)"],["o:stalker_pass","Password (optional)"],["o:device_id","Device ID (optional)"],["o:device_id2","Device ID 2 (optional)"],["o:serial","Serial number (optional)"]]},
+  dispatcharr:{label:"Dispatcharr",fields:[["url","Server address",true],["username","Username (empty for an API key)"],["password","Password or API key",true],["o:profile","Channel profile (optional)"]]},
+};
+const isPass=n=>n==="password"||n==="o:stalker_pass";
+const fieldOf=(p,n)=>(n.startsWith("o:")?p.options?.[n.slice(2)]:p[n])??"";
+// The boxes for one type. `read` gives the playlist with what was typed, and `problem` says what's wrong with it.
+// A saved password arrives as "set": its box stays empty, and leaving it empty keeps it.
+function playlistFields(kind,p,dis){
+  const fields=KINDS[kind]?.fields||[],boxes={};
+  const nodes=fields.map(([n,label])=>{
+    const was=fieldOf(p,n),pass=isPass(n);
+    const what=n==="password"&&kind==="dispatcharr"&&was==="set"?(p.username?"Password":"API key"):label.replace(" (optional)","");
+    boxes[n]=el("input",{type:pass?"password":"text",autocomplete:pass?"new-password":"off",value:pass?"":was,placeholder:pass&&was==="set"?what+" set — type to replace":label,"aria-label":label,title:label,disabled:dis});
+    return boxes[n];
+  });
+  const typed=n=>isPass(n)?boxes[n].value:boxes[n].value.trim();
+  const read=()=>{
+    const out={...p,options:{...p.options}};
+    for(const[n]of fields){
+      let v=typed(n);
+      if(isPass(n)&&!v)v=fieldOf(p,n);
+      // Emptying a portal's username drops its password too; there'd be no other way to take it off.
+      if(n==="o:stalker_pass"&&!typed("o:stalker_user")&&fieldOf(p,"o:stalker_user")&&!typed(n))v="";
+      if(kind==="dispatcharr"&&n==="password"&&!typed("username"))v=v.trim();
+      if(!n.startsWith("o:"))out[n]=v;
+      else if(v||p.options?.[n.slice(2)]!==undefined)out.options[n.slice(2)]=v;
+    }
+    return out;
+  };
+  const problem=()=>{
+    const now=read();
+    for(const[n,label,needed]of fields){
+      const v=fieldOf(now,n);
+      if(v===fieldOf(p,n)&&v)continue;
+      if(needed&&!v)return"Enter the "+label.replace(/ \(.*/,"").replace(/^[A-Z](?=[a-z])/,c=>c.toLowerCase());
+      if((n==="url"||n==="portal")&&!/^https?:\/\/[^\s/]+\S*$/i.test(v))return"The address must start with http:// or https://";
+      if(n==="mac"&&!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(v))return"The MAC address looks like 00:1A:79:12:34:56";
+    }
+    // The stored secret is a password or an API key depending on the username, so one can't stand in for the other.
+    if(kind==="dispatcharr"&&p.password==="set"&&!p.username!==!now.username&&!typed("password"))return now.username?"Enter the password for this username":"Enter the API key";
+    return null;
+  };
+  return{nodes,read,problem};
+}
 function playlists(d){
   const dis=!canEdit();
   const wrap=el("div");
   for(const[id,p]of itemsOf(d,"pl:")){
-    const f=(name,type="text",ph="")=>el("input",{type,value:p[name]??"",placeholder:ph||name,disabled:dis});
-    const name=f("name"),url=f("url",undefined,p.kind==="stalker"?"":"Address"),disp=p.kind==="dispatcharr",user=f("username",undefined,disp?"username (empty for an API key)":""),pass=el("input",{type:"password",disabled:dis,placeholder:p.password==="set"?(disp&&!p.username?"API key set — type to replace":"password set — type to replace"):(disp?"password or API key":"password")}),epg=f("epg_url",undefined,"Guide address"),ua=f("user_agent",undefined,"User agent");
-    const save=(extra={})=>change(d,{["pl:"+id]:{...p,name:name.value,url:url.value,username:user.value,password:pass.value||"set",epg_url:epg.value,user_agent:ua.value,...extra}});
+    const f=(name,ph)=>el("input",{type:"text",value:p[name]??"",placeholder:ph,"aria-label":ph,title:ph,disabled:dis});
+    const name=f("name","Name"),epg=f("epg_url","Guide address"),ua=f("user_agent","User agent"),form=playlistFields(p.kind,p,dis);
+    const save=async(extra={})=>{
+      const bad=form.problem();if(bad)return toast(bad);
+      const now={...form.read(),name:name.value,epg_url:epg.value.trim(),user_agent:ua.value,...extra};
+      await change(d,{["pl:"+id]:now});
+      // The TV reloads by itself when the address or sign-in changes, but not for what's kept in the options.
+      if(KINDS[p.kind]?.fields.some(([n])=>n.startsWith("o:")&&fieldOf(now,n)!==fieldOf(p,n)))await act(d,{do:"reload_playlists"},"Saved. The TV will reload its playlists.");
+    };
     const tv=el("button",{class:"sw"+(p.enabled_tv?" on":""),disabled:dis,onclick:()=>save({enabled_tv:!p.enabled_tv}),"aria-label":"Live TV"});
     const vod=el("button",{class:"sw"+(p.enabled_vod?" on":""),disabled:dis,onclick:()=>save({enabled_vod:!p.enabled_vod}),"aria-label":"Movies and shows"});
     wrap.append(section(d,"Playlists > "+id,p.name||"Playlist",el("div",{},
-      el("div",{class:"row"},name,url),
-      p.kind==="xtream"||disp?el("div",{class:"row"},user,pass):null,
+      el("div",{class:"row"},name,form.nodes),
       el("div",{class:"row"},epg,ua),
       el("div",{class:"row"},el("span",{class:"l"},"Live TV"),tv,el("span",{class:"l"},"Movies and shows"),vod),
-      dis?null:el("div",{class:"row"},el("button",{class:"primary",onclick:()=>save()},"Save"),el("button",{class:"danger",onclick:()=>confirm("Remove this playlist?")&&change(d,{["pl:"+id]:null})},"Remove"))),{note:p.kind}));
+      dis?null:el("div",{class:"row"},el("button",{class:"primary",onclick:()=>save()},"Save"),el("button",{class:"danger",onclick:()=>confirm("Remove this playlist?")&&change(d,{["pl:"+id]:null})},"Remove"))),{note:KINDS[p.kind]?.label||p.kind}));
   }
-  if(!dis){
-    const n=el("input",{type:"text",placeholder:"Name"}),u=el("input",{type:"text",placeholder:"M3U address"}),e=el("input",{type:"text",placeholder:"Guide address (optional)"});
-    wrap.append(section(d,"Playlists > __add","Add an M3U playlist",el("div",{},el("div",{class:"row"},n,u),el("div",{class:"row"},e,el("button",{class:"primary",onclick:()=>{if(!/^https?:\/\//.test(u.value.trim()))return toast("Enter the playlist's web address");const id=Math.random().toString(16).slice(2,14);change(d,{["pl:"+id]:{name:n.value||"Playlist",kind:"m3u",url:u.value.trim(),username:"",password:"",portal:"",mac:"",enabled_tv:true,enabled_vod:true,epg_url:e.value.trim(),user_agent:"",options:{}}})}},"Add")))));
-  }
+  if(!dis)wrap.append(section(d,"Playlists > __add","Add a playlist",addPlaylist(d)));
   return wrap;
+}
+function addPlaylist(d){
+  const blank={name:"",kind:"",url:"",username:"",password:"",portal:"",mac:"",enabled_tv:true,enabled_vod:true,epg_url:"",user_agent:"",options:{}};
+  const kind=el("select",{"aria-label":"Playlist type",onchange:()=>draw()},Object.entries(KINDS).map(([k,t])=>el("option",{value:k},t.label)));
+  const name=el("input",{type:"text",placeholder:"Name (optional)","aria-label":"Name"}),epg=el("input",{type:"text",placeholder:"Guide address (optional)","aria-label":"Guide address"});
+  const row=el("div",{class:"row"});
+  let form;
+  const draw=()=>{form=playlistFields(kind.value,blank,false);row.replaceChildren(...form.nodes)};
+  draw();
+  const add=()=>{
+    const bad=form.problem();if(bad)return toast(bad);
+    const p=form.read();
+    const id=Math.random().toString(16).slice(2,14);
+    change(d,{["pl:"+id]:{...p,kind:kind.value,name:name.value.trim()||new URL(p.url||p.portal).hostname,epg_url:epg.value.trim()}});
+  };
+  return el("div",{},el("div",{class:"row"},kind,name),row,el("div",{class:"row"},epg,el("button",{class:"primary",onclick:add},"Add")));
 }
 function copyCard(d){
   const dis=!canEdit();

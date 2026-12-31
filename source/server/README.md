@@ -21,6 +21,9 @@ the TV: Settings > Remote administration, enter the server address and the code.
   (with its guide sources), Appearance and its sub-pages, Playback, Parental controls, Other, VOD
   (with its add-ons), Watch sync (the scrob server's address, its API key as "set", and the recommendations
   switch), Sports.
+- **Playlists.** Under Playlists > Add a playlist, choose the type: M3U, Xtream Codes, Stalker Portal or
+  Dispatcharr (a username and password, or an API key with the username left empty). Each type's details can be
+  changed later in the same place.
 - **Address.** The address each TV connects from. A TV on the server's own network shows the address its last
   internet speed test reported, since the server only sees its local address.
 - **Speed test.** Asks a TV to measure its internet connection (Cloudflare's public speed test, the one
