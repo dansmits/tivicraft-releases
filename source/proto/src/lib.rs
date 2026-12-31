@@ -78,6 +78,9 @@ pub fn is_secret_key(key: &str) -> bool {
     key.starts_with("x:")
 }
 
+/// The playlist option that holds a Stalker portal's password.
+pub const STALKER_PASSWORD: &str = "stalker_pass";
+
 /// Copy of a value that is safe to show: secrets and playlist passwords are replaced with "set" or "".
 pub fn masked(key: &str, value: &Value) -> Value {
     if is_secret_key(key) {
@@ -89,6 +92,11 @@ pub fn masked(key: &str, value: &Value) -> Value {
         if let Some(o) = v.as_object_mut() {
             let set = o.get("password").and_then(Value::as_str).is_some_and(|s| !s.is_empty());
             o.insert("password".into(), Value::String(if set { "set".into() } else { String::new() }));
+            // A Stalker portal's optional password is kept with the playlist's options.
+            if let Some(pass) = o.get_mut("options").and_then(|v| v.get_mut(STALKER_PASSWORD)) {
+                let set = pass.as_str().is_some_and(|s| !s.is_empty());
+                *pass = Value::String(if set { "set".into() } else { String::new() });
+            }
         }
         return v;
     }
@@ -292,5 +300,8 @@ mod tests {
         let m = masked("pl:1", &p);
         assert_eq!(m["password"], json!("set"));
         assert!(!m.to_string().contains("hunter2"));
+        let m = masked("pl:2", &json!({"kind":"stalker","password":"","options":{"stalker_user":"dan","stalker_pass":"hunter2"}}));
+        assert_eq!(m["options"], json!({"stalker_user":"dan","stalker_pass":"set"}));
+        assert_eq!(masked("pl:3", &json!({"options":{"stalker_pass":""}}))["options"]["stalker_pass"], json!(""));
     }
 }
